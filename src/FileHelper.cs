@@ -1,5 +1,9 @@
 // Copyright (C) 2025  Timothy J. Bruce
 
+using Org.BouncyCastle.Tls;
+using System;
+using System.Linq;
+
 namespace Icod.Wod {
 
 	[System.Xml.Serialization.XmlType( IncludeInSchema = false )]
@@ -12,20 +16,38 @@ namespace Icod.Wod {
 
 
 		#region methods
-		public static System.String PathCombine( System.String path, System.Char pathSeparator, System.String name ) {
-			if ( System.String.IsNullOrEmpty( name ) ) {
-				throw new System.ArgumentNullException( nameof( name ) );
+		public static System.String PathCombine( System.String path, System.Char pathSeparator, params System.String[] names ) {
+			path = path.TrimToNull();
+			if ( null == names ) {
+				throw new System.ArgumentNullException( nameof( names ) );
+			} else if ( 0 == names.Length ) {
+				throw new System.ArgumentException( "No names provided.", nameof( names ) );
 			} else if ( System.String.IsNullOrEmpty( path ) ) {
-				throw new System.ArgumentNullException( nameof( path ) );
+				throw new System.ArgumentNullException( nameof( path ), "No path provided." );
+			} else if ( names.Any(
+				x => ( null == x )
+			) ) {
+				throw new System.ArgumentNullException( nameof( names ), "One or more names are null." );
 			}
-			var sep = pathSeparator.ToString();
+			var sep = new System.String( pathSeparator, 1 );
 			while ( path.EndsWith( sep ) ) {
 				path = path.Substring( 0, path.Length - 1 );
 			}
-			while ( name.StartsWith( sep ) ) {
-				name = name.Substring( 1 );
+			System.String n;
+			foreach ( var name in names ) {
+				System.Int32 i = 0;
+				while ( ( ++i < name.Length ) && pathSeparator.Equals( name[ i ] ) ) {
+					i++;
+				}
+				if ( name.Length <= i ) {
+					continue;
+				} else if ( 0 == i ) {
+					path += sep + name;
+				} else {
+					path += sep + name.Substring( i );
+				}
 			}
-			return path + sep + name;
+			return path;
 		}
 
 		public static System.String ReadLine( this System.IO.TextReader file, System.String recordSeparator, System.Char quoteChar ) {
@@ -116,94 +138,6 @@ namespace Icod.Wod {
 			_ = line.Remove( line.Length - maxI, maxI );
 			return isNull ? null : line.ToString();
 		}
-		public static System.String ReadLine( this System.IO.StreamReader file, System.String recordSeparator, System.Char quoteChar ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
-				throw new System.ArgumentNullException( nameof( recordSeparator ) );
-			} else if ( ( 1 == recordSeparator.Length ) && recordSeparator.Equals( quoteChar.ToString() ) ) {
-				throw new System.InvalidOperationException( "Quote character and record separator cannot be the same." );
-			} else if ( EOF == file.Peek() ) {
-				return null;
-			}
-
-			var output = new System.Text.StringBuilder();
-			var leLen = recordSeparator.Length;
-			var lenStop = leLen - 1;
-			System.Int32 i = 0;
-			System.Char c;
-			System.Boolean isPlaintext = true;
-			System.Int32 p = file.Read();
-			while ( EOL != p ) {
-				c = System.Convert.ToChar( p );
-				output = output.Append( c );
-				if ( isPlaintext ) {
-					if ( quoteChar.Equals( c ) ) {
-						isPlaintext = false;
-					} else if ( ( leLen <= output.Length ) && ( recordSeparator[ i ].Equals( output[ ( output.Length - leLen ) - i ] ) ) ) {
-						if ( lenStop <= ++i ) {
-							_ = output.Remove( output.Length - leLen, leLen );
-							break;
-						}
-					} else {
-						i = 0;
-					}
-				} else {
-					if ( quoteChar.Equals( c ) ) {
-						p = file.Peek();
-						if ( EOL == p ) {
-							throw new System.IO.EndOfStreamException();
-						}
-						c = System.Convert.ToChar( p );
-						if ( quoteChar.Equals( c ) ) {
-							_ = file.Read();
-							output = output.Append( c );
-						} else {
-							i = 0;
-							isPlaintext = true;
-						}
-					}
-				}
-				p = file.Read();
-			}
-
-			return output.ToString();
-		}
-		public static System.String ReadLine( this System.IO.StreamReader file, System.String recordSeparator ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
-				throw new System.ArgumentNullException( nameof( recordSeparator ) );
-			} else if ( EOF == file.Peek() ) {
-				return null;
-			}
-
-			var rs = recordSeparator.ToCharArray();
-			System.Int32 i = 0;
-			var maxI = rs.Length;
-			var line = new System.Text.StringBuilder();
-			System.Int32 j = 0;
-			System.Int32 c;
-			System.Boolean isNull = true;
-			do {
-				c = file.Read();
-				if ( -1 == c ) {
-					maxI = 0;
-					break;
-				}
-				isNull = false;
-				_ = line.Append( System.Convert.ToChar( c ) );
-				if ( line[ j ].Equals( rs[ i ] ) ) {
-					i++;
-				} else {
-					i = 0;
-				}
-				if ( i == maxI ) {
-					break;
-				}
-				j++;
-			} while ( true );
-			_ = line.Remove( line.Length - maxI, maxI );
-			return isNull ? null : line.ToString();
-		}
 
 
 		public static System.Collections.Generic.IEnumerable<System.String> ReadRecord( this System.IO.TextReader file, System.String recordSeparator, System.Char quoteChar, System.Char fieldSeparator ) {
@@ -238,41 +172,7 @@ namespace Icod.Wod {
 				} while ( true );
 			}
 		}
-		public static System.Collections.Generic.IEnumerable<System.String> ReadRecord( this System.IO.StreamReader file, System.String recordSeparator, System.Char quoteChar, System.Char fieldSeparator ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( file.EndOfStream ) {
-				yield break;
-			} else if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
-				throw new System.InvalidOperationException();
-			}
-
-			var line = file.ReadLine( recordSeparator, quoteChar );
-			if ( line is null ) {
-				yield break;
-			}
-			using ( var reader = new System.IO.StringReader( line ) ) {
-				System.Int32 i;
-				System.Char c;
-				System.String column;
-				var qc = quoteChar;
-				do {
-					i = reader.Peek();
-					if ( -1 == i ) {
-						break;
-					}
-					c = System.Convert.ToChar( i );
-					if ( qc.Equals( c ) ) {
-						_ = reader.Read();
-						column = ReadColumn( reader, quoteChar, true );
-						yield return column;
-					} else {
-						column = ReadColumn( reader, fieldSeparator, false );
-						yield return column;
-					}
-				} while ( true );
-			}
-		}
-		public static System.String ReadColumn( this System.IO.StringReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
+		public static System.String ReadColumn( this System.IO.TextReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
 #if DEBUG
 			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
 #endif
@@ -290,7 +190,8 @@ namespace Icod.Wod {
 			} while ( reading );
 			return sb.ToString().TrimToNull();
 		}
-		public static System.Nullable<System.Char> ReadChar( this System.IO.StringReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
+
+		public static System.Nullable<System.Char> ReadChar( this System.IO.TextReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
 #if DEBUG
 			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
 #endif

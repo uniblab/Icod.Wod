@@ -1,5 +1,8 @@
 // Copyright (C) 2025  Timothy J. Bruce
 
+using System;
+using System.Linq;
+
 namespace Icod.Wod {
 
 	[System.Xml.Serialization.XmlType( IncludeInSchema = false )]
@@ -14,6 +17,28 @@ namespace Icod.Wod {
 				return null;
 			}
 			return @string;
+		}
+
+		public static System.String Delimit( this System.Object value, System.String quoteString, params System.String[] escape ) {
+			string text = value switch {
+				null => System.String.Empty,
+				System.DBNull => System.String.Empty,
+				bool boolean => boolean ? "true" : "false",
+				System.IFormattable formattable =>
+					formattable.ToString(
+						null,
+						System.Globalization.CultureInfo.InvariantCulture
+					) ?? System.String.Empty,
+				_ => value.ToString().TrimToNull() ?? System.String.Empty
+			};
+			if ( text.Contains( quoteString )) {
+				text = text.Replace( quoteString, quoteString + quoteString );
+			}
+			var escapeJoin = escape.SelectMany( x => x.ToCharArray() ).ToArray();
+			return 0 <= text.IndexOfAny( escapeJoin )
+				? quoteString + text + quoteString
+				: text
+			;
 		}
 
 		public static System.Byte[] Compress(

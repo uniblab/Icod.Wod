@@ -20,18 +20,20 @@
 -->
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
+		<LangVersion>13.0</LangVersion>
 		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-	</PropertyGroup>
-	<PropertyGroup>
 		<AssemblyName>Icod.Wod</AssemblyName>
+		<Company>Icod</Company>
+		<Title>Icod.Wod.Client</Title>
+		<Product>Icod.Wod.Client</Product>
 		<AssemblyTitle>Icod Work on Demand Framework</AssemblyTitle>
-		<Copyright>Copyright (C) 2025  Timothy J. Bruce</Copyright>
+		<Copyright>Copyright (C) 2026  Timothy J. Bruce</Copyright>
 		<Product>Icod.Wod</Product>
 		<Description>The Icod Work on Demand framework</Description>
-		<AssemblyVersion>3.0.0.0</AssemblyVersion>
-		<Version>3.0.0.0</Version>
-		<FileVersion>3.0.0.0</FileVersion>
-		<InformationalVersion>3.0.0.0</InformationalVersion>
+		<AssemblyVersion>4.0.0.0</AssemblyVersion>
+		<Version>4.0.0.0</Version>
+		<FileVersion>4.0.0.0</FileVersion>
+		<InformationalVersion>4.0.0.0</InformationalVersion>
 	</PropertyGroup>
 	<PropertyGroup>
 		<RootNamespace>Icod.Wod</RootNamespace>
@@ -41,14 +43,12 @@
 		<StartupObject />
 		<OutputType>Library</OutputType>
 		<TargetFrameworks>net461;net462;net47;net471;net472;net48;net481;netcoreapp3.1;net5.0;net6.0;net7.0;net8.0;net9.0;</TargetFrameworks>
-		<TargetFrameworkProfile>
-		</TargetFrameworkProfile>
+		<TargetFrameworkProfile />
 		<FileAlignment>512</FileAlignment>
 		<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
 		<Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
 		<Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-		<NuGetPackageImportStamp>
-		</NuGetPackageImportStamp>
+		<NuGetPackageImportStamp />
 		<Configurations>Debug;Staging;Release</Configurations>
 		<SignAssembly>false</SignAssembly>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
