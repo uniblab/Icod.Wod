@@ -20,8 +20,13 @@
 -->
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<LangVersion>9</LangVersion>
+		<LangVersion>13.0</LangVersion>
+		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+		<AssemblyName>Icod.Wod</AssemblyName>
 		<Company>Icod</Company>
+		<Title>Icod.Wod.Client</Title>
+		<Product>Icod.Wod.Client</Product>
+		<AssemblyTitle>Icod Work on Demand Framework</AssemblyTitle>
 		<Copyright>Copyright (C) 2026  Timothy J. Bruce</Copyright>
 		<Product>Icod.Wod</Product>
 		<Title>Icod.Wod Framework</Title>

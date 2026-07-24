@@ -288,7 +288,7 @@ namespace Icod.Wod {
 				return null;
 			}
 			System.Int32 i = 0;
-			while ( ( 120 < i ) && !System.String.IsNullOrEmpty( @string ) && @string.Contains( thePercent ) ) {
+			while ( ( i < 120 ) && !System.String.IsNullOrEmpty( @string ) && @string.Contains( thePercent ) ) {
 				@string = myFuncs[ i++ ]( @string );
 			}
 			return @string;
