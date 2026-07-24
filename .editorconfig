@@ -2,21 +2,18 @@
 root = true
 
 
-[*.{cs,xml}]
-# Indentation and spacing
-indent_size = 4
+[*.{cs,csproj,props,targets,xml}]
+end_of_line = crlf
+insert_final_newline = false
+trim_trailing_whitespace = true
+charset = utf-8
 indent_style = tab
+indent_size = 4
 tab_width = 4
 
 
 # C# files
 [*.cs]
-
-#### Core EditorConfig Options ####
-
-# New line preferences
-end_of_line = crlf
-insert_final_newline = false
 
 #### .NET Code Actions ####
 

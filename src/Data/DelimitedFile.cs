@@ -12,8 +12,11 @@ namespace Icod.Wod.Data {
 	public sealed class DelimitedFile : TextFileBase {
 
 		#region fields
-		public const System.Char DefaultFieldSeparator = ',';
-		public const System.Char DefaultQuoteCharacter = '\"';
+		public const System.Int32 DquoteInt = 34;
+		public const System.Int32 CommaInt = 44;
+		public const System.Char DefaultFieldSeparator = (System.Char)CommaInt;
+		public const System.Char DQuote = (System.Char)DquoteInt;
+		public const System.Char DefaultQuoteCharacter = DQuote;
 
 		private static readonly System.Func<System.Text.StringBuilder, System.String> theValueToString;
 		private static readonly System.Func<System.Text.StringBuilder, System.String> theTrimToNullReader;
@@ -44,9 +47,9 @@ namespace Icod.Wod.Data {
 		}
 
 		public DelimitedFile() : base() {
-			myFieldSeparator = ',';
+			myFieldSeparator = Comma;
 			myFieldSeparatorString = myFieldSeparator.ToString();
-			myQuoteChar = '\"';
+			myQuoteChar = DQuote;
 			myQuoteCharString = myQuoteChar.ToString();
 			myColumnReader = theDefaultColumnReader;
 			myForceQuote = true;
@@ -59,7 +62,7 @@ namespace Icod.Wod.Data {
 			"fieldSeperator",
 			Namespace = "http://Icod.Wod"
 		)]
-		[System.ComponentModel.DefaultValue( 44 )]
+		[System.ComponentModel.DefaultValue( CommaInt )]
 		public System.Int32 FieldSeparatorNumber {
 			get {
 				return System.Convert.ToInt32( myFieldSeparator );
@@ -69,7 +72,7 @@ namespace Icod.Wod.Data {
 				myFieldSeparatorString = myFieldSeparator.ToString();
 			}
 		}
-		[System.ComponentModel.DefaultValue( ',' )]
+		[System.ComponentModel.DefaultValue( Comma )]
 		[System.Xml.Serialization.XmlIgnore]
 		public System.Char FieldSeparator {
 			get {
@@ -77,11 +80,11 @@ namespace Icod.Wod.Data {
 			}
 			set {
 				myFieldSeparator = value;
-				myFieldSeparatorString = value.ToString();
+				myFieldSeparatorString = new System.String( value, 1 );
 			}
 		}
 		[System.Xml.Serialization.XmlIgnore]
-		[System.ComponentModel.DefaultValue( "," )]
+		[System.ComponentModel.DefaultValue( Comma )]
 		public System.String FieldSeparatorString {
 			get {
 				return myFieldSeparatorString;
@@ -92,7 +95,7 @@ namespace Icod.Wod.Data {
 			"quoteChar",
 			Namespace = "http://Icod.Wod"
 		)]
-		[System.ComponentModel.DefaultValue( 34 )]
+		[System.ComponentModel.DefaultValue( DquoteInt )]
 		public System.Int32 QuoteCharNumber {
 			get {
 				return System.Convert.ToInt32( myQuoteChar );
@@ -102,7 +105,7 @@ namespace Icod.Wod.Data {
 				myQuoteCharString = myQuoteChar.ToString();
 			}
 		}
-		[System.ComponentModel.DefaultValue( '\"' )]
+		[System.ComponentModel.DefaultValue( DQuote )]
 		[System.Xml.Serialization.XmlIgnore]
 		public System.Char QuoteChar {
 			get {
@@ -110,10 +113,10 @@ namespace Icod.Wod.Data {
 			}
 			set {
 				myQuoteChar = value;
-				myQuoteCharString = myQuoteChar.ToString();
+				myQuoteCharString = new System.String( value, 1 );
 			}
 		}
-		[System.ComponentModel.DefaultValue( "\"" )]
+		[System.ComponentModel.DefaultValue( DQuote )]
 		[System.Xml.Serialization.XmlIgnore]
 		public System.String QuoteCharString {
 			get {
@@ -296,20 +299,19 @@ namespace Icod.Wod.Data {
 
 		protected sealed override void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns, System.Collections.Generic.IEnumerable<ColumnBase> fileColumns ) {
 			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
-			if ( ( dbColumns is null ) || !dbColumns.Any() ) {
+			dbColumns = dbColumns ?? throw new System.ArgumentNullException( nameof( dbColumns ) );
+			if ( !dbColumns.Any() ) {
 				throw new System.ArgumentNullException( nameof( dbColumns ) );
 			}
 
-			var qcs = this.QuoteCharString;
+			var qs = this.QuoteCharString;
 			var fss = this.FieldSeparatorString;
 			var columnNameList = dbColumns.Select(
-				x => x.ColumnName.Replace( qcs, qcs + qcs )
+				x => this.ForceQuote
+					? qs + x.ColumnName + qs
+					: x.ColumnName.Delimit( qs, qs, fss, this.RecordSeparator )
 			);
-			var rs = this.RecordSeparator;
-			var list = columnNameList.Select(
-				x => qcs + x + qcs
-			);
-			writer.Write( System.String.Join( fss, list ) );
+			writer.Write( System.String.Join( fss, columnNameList ) );
 			this.EolWriter( writer );
 		}
 		protected sealed override System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {

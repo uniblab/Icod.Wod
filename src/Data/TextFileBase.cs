@@ -9,6 +9,10 @@ namespace Icod.Wod.Data {
 	public abstract class TextFileBase : DataFileBase, IRecordSeparator {
 
 		#region fields
+		protected const System.Char Cr = '\r';
+		protected const System.Char Lf = '\n';
+		protected const System.Char Comma = ',';
+		protected const System.Char Tab = '\t';
 		protected static readonly System.Action<System.IO.StreamWriter> EmptyEolWriter;
 
 		private System.Action<System.IO.StreamWriter> myEolWriter;

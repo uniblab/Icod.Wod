@@ -17,3 +17,4 @@ _bin_deployableAssemblies/*
 *.vssscc
 *.vspscc
 app.config
+*.csproj.user
