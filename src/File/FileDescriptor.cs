@@ -238,7 +238,7 @@ namespace Icod.Wod.File {
 			var output = this.ExpandedName.TrimToNull();
 			alternateName = alternateName.TrimToNull();
 			if ( !System.String.IsNullOrEmpty( alternateName ) ) {
-				output = output ?? System.IO.Path.GetFileName( alternateName );
+				output ??= System.IO.Path.GetFileName( alternateName );
 			}
 			return output;
 		}

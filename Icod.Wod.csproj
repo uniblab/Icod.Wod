@@ -29,20 +29,25 @@
 		<AssemblyTitle>Icod Work on Demand Framework</AssemblyTitle>
 		<Copyright>Copyright (C) 2026  Timothy J. Bruce</Copyright>
 		<Product>Icod.Wod</Product>
+		<Title>Icod.Wod Framework</Title>
 		<Description>The Icod Work on Demand framework</Description>
 		<AssemblyVersion>4.0.0.0</AssemblyVersion>
 		<Version>4.0.0.0</Version>
 		<FileVersion>4.0.0.0</FileVersion>
 		<InformationalVersion>4.0.0.0</InformationalVersion>
+		<NoWarn>$(NoWarn);SYSLIB1002</NoWarn>
 	</PropertyGroup>
 	<PropertyGroup>
 		<RootNamespace>Icod.Wod</RootNamespace>
+		<AssemblyName>Icod.Wod</AssemblyName>
+		<AssemblyTitle>Icod Work on Demand Framework</AssemblyTitle>
 		<ProjectGuid>{EB964B27-BE3E-48BB-9E2D-E22134EEC738}</ProjectGuid>
 		<OutputPath>bin\$(Configuration)\</OutputPath>
 		<DocumentationFile>bin\$(Configuration)\$(AssemblyName).XML</DocumentationFile>
 		<StartupObject />
 		<OutputType>Library</OutputType>
-		<TargetFrameworks>net461;net462;net47;net471;net472;net48;net481;netcoreapp3.1;net5.0;net6.0;net7.0;net8.0;net9.0;</TargetFrameworks>
+		<TargetFrameworks>net462;net47;net471;net472;net48;net481;netstandard2.1;net6.0;net7.0;net8.0;net9.0;net10.0;</TargetFrameworks>
+		<CheckEolTargetFramework>false</CheckEolTargetFramework>
 		<TargetFrameworkProfile />
 		<FileAlignment>512</FileAlignment>
 		<AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -56,8 +61,8 @@
 		<DocumentationFile>$(OutDir)\$(Configuration)\$(TargetFrameworkVersion)\$(AssemblyName).XML</DocumentationFile>
 		<ImplicitUsings>disable</ImplicitUsings>
 	</PropertyGroup>
-	<PropertyGroup Condition=" '$(Platform)' == 'AnyCPU' ">
-		<PlatformTarget>AnyCPU</PlatformTarget>
+	<PropertyGroup>
+		<PlatformTarget>$(Platform)</PlatformTarget>
 	</PropertyGroup>
 	<PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
 		<ErrorReport>prompt</ErrorReport>
@@ -88,6 +93,10 @@
 		<WarningLevel>4</WarningLevel>
 	</PropertyGroup>
 	<ItemGroup>
+		<None Include=".editorconfig" />
+		<None Include=".gitignore" />
+	</ItemGroup>
+	<ItemGroup>
 		<Content Include="schema0.xsd">
 			<Visible>True</Visible>
 			<SubType>Designer</SubType>
@@ -99,7 +108,6 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 		<Content Include="Schema Updates.txt" />
-		<None Include=".editorconfig" />
 		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\.editorconfig" />
 		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\Data\.editorconfig" />
 		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\SalesForce\.editorconfig" />
@@ -107,35 +115,17 @@
 		<None Include="ClassDiagram1.cd" />
 	</ItemGroup>
 	<ItemGroup>
-		<Reference Include="Microsoft.CSharp" />
-		<Reference Include="System" />
-		<Reference Include="System.Configuration" Condition=" '$(TargetFramework)' != 'net462' " />
-		<Reference Include="System.Core" />
-		<Reference Include="System.Data" />
-		<Reference Include="System.Drawing" />
-		<Reference Include="System.IO.Compression.FileSystem" />
-		<Reference Include="System.Numerics" />
-		<Reference Include="System.Runtime.Serialization" />
-		<Reference Include="System.Web" />
-		<Reference Include="System.Xml" />
-		<Reference Include="System.Xml.Linq" />
-		<!--
-		<Reference Include="System.ComponentModel.Composition" />
-		<Reference Include="System.Data.OracleClient" />
-		<Reference Include="System.DirectoryServices" />
-		<Reference Include="System.Runtime.InteropServices" />
-		<Reference Include="System.Net" />
-		<Reference Include="System.Security" />
-		<Reference Include="System.ServiceProcess" />
-		<Reference Include="System.Threading.Thread" />
-		<Reference Include="System.Transactions" />
-		<Reference Include="WindowsBase" />
-		-->
-	</ItemGroup>
-	<ItemGroup>
-		<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-		<PackageReference Include="SSH.NET" Version="2025.0.0" />
-		<PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.5" Condition=" '$(TargetFramework)' != 'net461' " />
+		<Reference Include="System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Data, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+		<Reference Include="System.IO.Compression.FileSystem, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Numerics, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Runtime.Serialization, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Web, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL" />
+		<Reference Include="System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<Reference Include="System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="System.IO" Version="4.3.0" />
 		<PackageReference Include="System.IO.Compression" Version="4.3.0" />
 		<PackageReference Include="System.IO.Compression.ZipFile" Version="4.3.0" />
@@ -147,27 +137,88 @@
 		<PackageReference Include="System.Security.Cryptography.Encoding" Version="4.3.0" />
 		<PackageReference Include="System.Security.Cryptography.Primitives" Version="4.3.0" />
 		<PackageReference Include="System.Security.Cryptography.X509Certificates" Version="4.3.2" />
-		<PackageReference Include="System.Security.Permissions" Version="9.0.5" />
 		<PackageReference Include="System.Security.Principal.Windows" Version="5.0.0" />
 		<PackageReference Include="System.Threading.Thread" Version="4.3.0" />
 	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net462' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.10" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net47' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<Reference Include="System.Configuration, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net471' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<Reference Include="System.Configuration, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net472' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<Reference Include="System.Configuration, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net48' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<Reference Include="System.Configuration, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net481' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<Reference Include="System.Configuration, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'netstandard2.1' ">
+		<PackageReference Include="System.Security.Permissions" Version="10.0.10" />
+		<PackageReference Include="SSH.NET" Version="2024.1.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.10" />
+		<PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net6.0' ">
+		<PackageReference Include="SSH.NET" Version="2024.2.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
+		<Reference Include="Microsoft.CSharp, Version=6.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net7.0' ">
+		<PackageReference Include="SSH.NET" Version="2024.2.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
+		<Reference Include="Microsoft.CSharp, Version=7.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net8.0' ">
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.10" />
+		<Reference Include="Microsoft.CSharp, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net9.0' ">
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.10" />
+		<Reference Include="Microsoft.CSharp, Version=9.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' ">
+		<PackageReference Include="SSH.NET" Version="2025.1.0" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.10" />
+		<Reference Include="Microsoft.CSharp, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
+	</ItemGroup>
+
 	<ItemGroup>
-		<EditorConfigFiles Remove=".editorconfig" />
+		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\.editorconfig" />
+		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\.editorconfig" />
+		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\File\.editorconfig" />
+		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\Data\.editorconfig" />
+		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\SalesForce\.editorconfig" />
+		<None Include="C:\Users\unibl\Development\Icod\Icod.Wod\src\SalesForce\Bulk\.editorconfig" />
 	</ItemGroup>
 	<ItemGroup>
-		<EditorConfigFiles Remove="C:\Users\unibl\Development\Icod\Icod.Wod\src\File\.editorconfig" />
-	</ItemGroup>
-	<ItemGroup>
-		<EditorConfigFiles Remove="C:\Users\unibl\Development\Icod\Icod.Wod\src\Data\.editorconfig" />
-	</ItemGroup>
-	<ItemGroup>
-		<EditorConfigFiles Remove="C:\Users\unibl\Development\Icod\Icod.Wod\src\SalesForce\Bulk\.editorconfig" />
-	</ItemGroup>
-	<ItemGroup>
-		<EditorConfigFiles Remove="C:\Users\unibl\Development\Icod\Icod.Wod\src\.editorconfig" />
-	</ItemGroup>
-	<ItemGroup>
-		<EditorConfigFiles Remove="C:\Users\unibl\Development\Icod\Icod.Wod\src\SalesForce\.editorconfig" />
+		<EditorConfigFiles Remove="**\.editorconfig" />
+		<EditorConfigFiles Remove="**\.gitignore" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -202,4 +253,8 @@
 		<Move ContinueOnError="false" SourceFiles="$(OutDir)\LICENSE" DestinationFiles="$(OutDir)\$(AssemblyName).License.txt" />
 		<Move ContinueOnError="false" SourceFiles="$(OutDir)\README.md" DestinationFiles="$(OutDir)\$(AssemblyName).ReadMe.md" />
 	</Target>
+
+
+
+
 </Project>

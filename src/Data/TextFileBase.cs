@@ -149,7 +149,7 @@ namespace Icod.Wod.Data {
 			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
 			column = column ?? throw new System.ArgumentNullException( nameof( column ) );
 
-			format = format ?? new TextFileColumn() { Name = column.ColumnName };
+			format ??= new TextFileColumn() { Name = column.ColumnName };
 			var output = format.GetColumnText( this.WorkOrder, row[ column ] ) ?? this.NullReplacementText ?? System.String.Empty;
 			if ( 0 < format.Length ) {
 				var l = format.Length;
