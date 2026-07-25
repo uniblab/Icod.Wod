@@ -1,4 +1,4 @@
-// Copyright (C) 2025  Timothy J. Bruce
+// Copyright (C) 2026  Timothy J. Bruce
 
 using Org.BouncyCastle.Tls;
 using System;
@@ -33,7 +33,6 @@ namespace Icod.Wod {
 			while ( path.EndsWith( sep ) ) {
 				path = path.Substring( 0, path.Length - 1 );
 			}
-			System.String n;
 			foreach ( var name in names ) {
 				System.Int32 i = 0;
 				while ( ( ++i < name.Length ) && pathSeparator.Equals( name[ i ] ) ) {

@@ -1,4 +1,6 @@
-// Copyright (C) 2025  Timothy J. Bruce
+// Copyright (C) 2026  Timothy J. Bruce
+
+using System.Threading.Tasks;
 
 namespace Icod.Wod.SalesForce.Bulk {
 
@@ -16,9 +18,21 @@ namespace Icod.Wod.SalesForce.Bulk {
 
 
 		#region methods
+
 		protected sealed override JobResponse CreateJob( LoginResponse loginResponse ) {
-			return base.CreateJob( loginResponse, "update" );
+			return base.CreateJob(
+				loginResponse,
+				"update"
+			);
 		}
+
+		protected sealed override Task<JobResponse> CreateJobAsync( LoginResponse loginResponse ) {
+			return base.CreateJobAsync(
+				loginResponse,
+				"update"
+			);
+		}
+
 		#endregion methods
 
 	}

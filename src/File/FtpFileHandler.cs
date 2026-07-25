@@ -1,5 +1,6 @@
-// Copyright (C) 2025  Timothy J. Bruce
+// Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.File {
 
@@ -7,8 +8,8 @@ namespace Icod.Wod.File {
 	public sealed class FtpFileHandler : RemoteFileHandlerBase {
 
 		#region fields
-		private static readonly System.Func<System.Byte[ ], System.String, System.Security.Cryptography.X509Certificates.X509Certificate> theStreamPasswdAuthMethodCtor;
-		private static readonly System.Func<System.Byte[ ], System.String, System.Security.Cryptography.X509Certificates.X509Certificate> theStreamAuthMethodCtor;
+		private static readonly System.Func<System.Byte[], System.String, System.Security.Cryptography.X509Certificates.X509Certificate> theStreamPasswdAuthMethodCtor;
+		private static readonly System.Func<System.Byte[], System.String, System.Security.Cryptography.X509Certificates.X509Certificate> theStreamAuthMethodCtor;
 		private const System.Char theSpace = ' ';
 		private static readonly System.Char[] theSpaceSplitArray;
 		#endregion fields
@@ -16,252 +17,680 @@ namespace Icod.Wod.File {
 
 		#region .ctor
 		static FtpFileHandler() {
-			theStreamPasswdAuthMethodCtor = ( data, passwd ) => new System.Security.Cryptography.X509Certificates.X509Certificate( data, passwd );
-			theStreamAuthMethodCtor = ( data, passwd ) => new System.Security.Cryptography.X509Certificates.X509Certificate( data );
-			theSpaceSplitArray = new System.Char[ 1 ] { theSpace };
+			theStreamPasswdAuthMethodCtor = ( data, passwd ) => X509CertificateLoaderBridge.Load( data, passwd );
+			theStreamAuthMethodCtor = ( data, passwd ) => X509CertificateLoaderBridge.Load( data );
+			theSpaceSplitArray = new System.Char[ 1 ] {
+				theSpace
+			};
 		}
 
 		public FtpFileHandler() : base() {
 		}
-		public FtpFileHandler( Icod.Wod.WorkOrder workOrder, FileDescriptor descriptor ) : base( workOrder, descriptor ) {
+
+		public FtpFileHandler(
+			Icod.Wod.WorkOrder workOrder,
+			FileDescriptor descriptor
+		) : base(
+			workOrder,
+			descriptor
+		) {
 		}
 		#endregion .ctor
 
 
 		#region methods
-		private System.Net.FtpWebRequest GetFtpClient( System.Uri uri, System.String method ) {
-			var ub = new System.UriBuilder( uri );
-			System.Net.FtpWebRequest client = null;
 
-			if ( uri.Scheme.Equals( "ftps", System.StringComparison.OrdinalIgnoreCase ) ) {
-				if ( uri.Port <= 0 ) {
-					ub.Port = 990;
-				}
-				ub.Scheme = "ftp";
-				client = (System.Net.FtpWebRequest)System.Net.FtpWebRequest.Create( ub.Uri );
-				client.EnableSsl = true;
-			} else {
-				client = (System.Net.FtpWebRequest)System.Net.FtpWebRequest.Create( ub.Uri );
+		#region Client Methods
+
+		private System.Net.FtpWebRequest CreateFtpClient(
+			System.Uri uri,
+			System.String method
+		) {
+			uri = uri ?? throw new System.ArgumentNullException( nameof( uri ) );
+			if ( System.String.IsNullOrEmpty( method ) ) {
+				throw new System.ArgumentNullException( nameof( method ) );
 			}
-			var fd = this.FileDescriptor;
-			client.UsePassive = fd.UsePassive;
-			var kf = fd.SshKeyFile;
-			if ( null != kf ) {
-				kf.WorkOrder = fd.WorkOrder;
-				var kffd = kf.GetFileHandler( this.WorkOrder );
-				var kfpasswd = kf.KeyFilePassword.TrimToNull();
-				var action = System.String.IsNullOrEmpty( kfpasswd )
-					? theStreamAuthMethodCtor
-					: theStreamPasswdAuthMethodCtor
-				;
-				client.ClientCertificates.AddRange( kffd.ListFiles().Select(
-					fe => {
-						var kfs = new System.IO.MemoryStream();
-						using ( var keySource = kffd.OpenReader( fe.File ) ) {
-							keySource.CopyTo( kfs );
-						}
-						_ = kfs.Seek( 0, System.IO.SeekOrigin.Begin );
-						return action( kfs.ToArray(), kfpasswd );
-					}
-				).ToArray() );
-			}
-			var username = uri.UserInfo.TrimToNull() ?? ub.UserName.TrimToNull() ?? fd.Username.TrimToNull();
-			var passwd = ub.Password.TrimToNull() ?? fd.Password.TrimToNull();
-			client.Credentials = new System.Net.NetworkCredential(
-				username,
-				passwd
+
+			var fd = this.FileDescriptor ?? throw new System.InvalidOperationException();
+			var uriBuilder = new System.UriBuilder( uri );
+			var enableSsl = uri.Scheme.Equals(
+				"ftps",
+				System.StringComparison.OrdinalIgnoreCase
 			);
-			client.Method = method;
-			System.Net.ServicePointManager.ServerCertificateValidationCallback += ( sender, certificate, chain, sslPolicyErrors ) => ( System.Net.Security.SslPolicyErrors.None == sslPolicyErrors );
-			//System.Net.ServicePointManager.ServerCertificateValidationCallback += ( sender, certificate, chain, sslPolicyErrors ) => true;
-			return client;
+
+			if ( enableSsl ) {
+				if ( uri.Port <= 0 ) {
+					uriBuilder.Port = 990;
+				}
+				uriBuilder.Scheme = "ftp";
+			}
+
+			var username =
+				uriBuilder.UserName.TrimToNull()
+				?? fd.Username.TrimToNull()
+			;
+			var password =
+				uriBuilder.Password.TrimToNull()
+				?? fd.Password.TrimToNull()
+			;
+
+			// Credentials belong on the request, not in the transmitted URI.
+			uriBuilder.UserName = System.String.Empty;
+			uriBuilder.Password = System.String.Empty;
+
+#pragma warning disable SYSLIB0014
+			var output = (System.Net.FtpWebRequest)System.Net.WebRequest.Create(
+				uriBuilder.Uri
+			);
+#pragma warning restore SYSLIB0014
+
+			output.EnableSsl = enableSsl;
+			output.UsePassive = fd.UsePassive;
+			output.Credentials = new System.Net.NetworkCredential(
+				username,
+				password
+			);
+			output.Method = method;
+			return output;
 		}
+
+		private System.Net.FtpWebRequest GetFtpClient(
+			System.Uri uri,
+			System.String method
+		) {
+			var output = this.CreateFtpClient(
+				uri,
+				method
+			);
+			this.AddClientCertificates( output );
+			return output;
+		}
+
+		private async Task<System.Net.FtpWebRequest> GetFtpClientAsync(
+			System.Uri uri,
+			System.String method
+		) {
+			var output = this.CreateFtpClient(
+				uri,
+				method
+			);
+			await this.AddClientCertificatesAsync(
+				output
+			).ConfigureAwait( false );
+			return output;
+		}
+
+		private void AddClientCertificates(
+			System.Net.FtpWebRequest client
+		) {
+			client = client ?? throw new System.ArgumentNullException( nameof( client ) );
+
+			var fd = this.FileDescriptor;
+			var keyFile = fd.SshKeyFile;
+			if ( null == keyFile ) {
+				return;
+			}
+
+			keyFile.WorkOrder = fd.WorkOrder;
+			var keyFileHandler = keyFile.GetFileHandler( this.WorkOrder );
+			var password = keyFile.KeyFilePassword.TrimToNull();
+			var constructor = System.String.IsNullOrEmpty( password )
+				? theStreamAuthMethodCtor
+				: theStreamPasswdAuthMethodCtor
+			;
+
+			client.ClientCertificates.AddRange(
+				keyFileHandler.ListFiles().Select(
+					fileEntry => {
+						using ( var keyBuffer = new System.IO.MemoryStream() ) {
+							using ( var keySource = keyFileHandler.OpenReader( fileEntry.File ) ) {
+								keySource.CopyTo(
+									keyBuffer,
+									this.BufferLength
+								);
+							}
+							return constructor(
+								keyBuffer.ToArray(),
+								password
+							);
+						}
+					}
+				).ToArray()
+			);
+		}
+
+		private async Task AddClientCertificatesAsync(
+			System.Net.FtpWebRequest client
+		) {
+			client = client ?? throw new System.ArgumentNullException( nameof( client ) );
+
+			var fd = this.FileDescriptor;
+			var keyFile = fd.SshKeyFile;
+			if ( null == keyFile ) {
+				return;
+			}
+
+			keyFile.WorkOrder = fd.WorkOrder;
+			var keyFileHandler = keyFile.GetFileHandler( this.WorkOrder );
+			var password = keyFile.KeyFilePassword.TrimToNull();
+			var constructor = System.String.IsNullOrEmpty( password )
+				? theStreamAuthMethodCtor
+				: theStreamPasswdAuthMethodCtor
+			;
+			var files = await keyFileHandler.ListFilesAsync().ConfigureAwait( false );
+			var certificates = new System.Collections.Generic.List<System.Security.Cryptography.X509Certificates.X509Certificate>();
+
+			foreach ( var fileEntry in files ) {
+				using ( var keyBuffer = new System.IO.MemoryStream() ) {
+					using ( var keySource = keyFileHandler.OpenReader( fileEntry.File ) ) {
+						await keySource.CopyToAsync(
+							keyBuffer,
+							this.BufferLength
+						).ConfigureAwait( false );
+					}
+					certificates.Add(
+						constructor(
+							keyBuffer.ToArray(),
+							password
+						)
+					);
+				}
+			}
+
+			client.ClientCertificates.AddRange(
+				certificates.ToArray()
+			);
+		}
+
+		private async Task ExecuteAsync(
+			System.Uri uri,
+			System.String method
+		) {
+			var ftp = await this.GetFtpClientAsync(
+				uri,
+				method
+			).ConfigureAwait( false );
+
+			using ( var response = await ftp.GetResponseAsync().ConfigureAwait( false ) ) {
+			}
+		}
+
+		private async Task WriteAsync(
+			System.IO.Stream source,
+			System.Net.FtpWebRequest client
+		) {
+			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
+			client = client ?? throw new System.ArgumentNullException( nameof( client ) );
+
+			if ( source.CanSeek ) {
+				client.ContentLength = source.Length - source.Position;
+			}
+
+			using ( var destination = await client.GetRequestStreamAsync().ConfigureAwait( false ) ) {
+				_ = await base.WriteAsync(
+					source,
+					destination
+				).ConfigureAwait( false );
+				await destination.FlushAsync().ConfigureAwait( false );
+			}
+		}
+
+		#endregion Client Methods
+
+
+		#region File Operations
 
 		public sealed override void TouchFile() {
-			var fd = this.FileDescriptor;
-			var filePathName = this.PathCombine( fd.ExpandedPath, fd.ExpandedName );
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.AppendFile );
-			ftp.ContentLength = 0;
-			using ( var dummy = ftp.GetRequestStream() ) {
-				dummy.Flush();
-			}
-			ftp.GetResponse().Close();
+			Task.Run(
+				() => this.TouchFileAsync()
+			).GetAwaiter().GetResult();
 		}
+
+		public sealed override async Task TouchFileAsync() {
+			var fd = this.FileDescriptor;
+			var filePathName = this.PathCombine(
+				fd.ExpandedPath,
+				fd.ExpandedName
+			);
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.AppendFile
+			).ConfigureAwait( false );
+
+			ftp.ContentLength = 0;
+			using ( var requestStream = await ftp.GetRequestStreamAsync().ConfigureAwait( false ) ) {
+				await requestStream.FlushAsync().ConfigureAwait( false );
+			}
+			using ( var response = await ftp.GetResponseAsync().ConfigureAwait( false ) ) {
+			}
+		}
+
 		public sealed override void TruncateFile() {
+			Task.Run(
+				() => this.TruncateFileAsync()
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task TruncateFileAsync() {
 			var fd = this.FileDescriptor;
-			var filePathName = this.PathCombine( fd.ExpandedPath, fd.ExpandedName );
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.UploadFile );
+			var filePathName = this.PathCombine(
+				fd.ExpandedPath,
+				fd.ExpandedName
+			);
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.UploadFile
+			).ConfigureAwait( false );
+
 			ftp.ContentLength = 0;
-			using ( var dummy = ftp.GetRequestStream() ) {
-				dummy.SetLength( 0 );
-				dummy.Flush();
+			using ( var requestStream = await ftp.GetRequestStreamAsync().ConfigureAwait( false ) ) {
+				await requestStream.FlushAsync().ConfigureAwait( false );
 			}
-			ftp.GetResponse().Close();
+			using ( var response = await ftp.GetResponseAsync().ConfigureAwait( false ) ) {
+			}
 		}
+
 		public sealed override void DeleteFile() {
+			Task.Run(
+				() => this.DeleteFileAsync()
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override Task DeleteFileAsync() {
 			var fd = this.FileDescriptor;
-			var filePathName = this.PathCombine( fd.ExpandedPath, fd.ExpandedName );
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.DeleteFile );
-			ftp.GetResponse().Close();
+			var filePathName = this.PathCombine(
+				fd.ExpandedPath,
+				fd.ExpandedName
+			);
+			return this.DeleteFileAsync( filePathName );
 		}
+
 		public sealed override void DeleteFile( System.String filePathName ) {
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.DeleteFile );
-			ftp.GetResponse().Close();
+			Task.Run(
+				() => this.DeleteFileAsync( filePathName )
+			).GetAwaiter().GetResult();
 		}
 
-		public override System.IO.Stream OpenReader( System.String filePathName ) {
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.DownloadFile );
-			var client = ftp.GetResponse();
-			return new ClientStream( client.GetResponseStream(), client );
-		}
-		public sealed override void Overwrite( System.IO.Stream source, System.String filePathName ) {
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.UploadFile );
-			this.Write( source, ftp );
-			ftp.GetResponse().Close();
-		}
-		public sealed override void Append( System.IO.Stream source, System.String filePathName ) {
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.AppendFile );
-			this.Write( source, ftp );
-			ftp.GetResponse().Close();
+		public sealed override Task DeleteFileAsync( System.String filePathName ) {
+			return this.ExecuteAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.DeleteFile
+			);
 		}
 
-		private void Write( System.IO.Stream source, System.Net.FtpWebRequest client ) {
-			using ( var buffer = client.GetRequestStream() ) {
-				client.ContentLength = (System.Int32)this.Write( source, buffer );
+		public sealed override System.IO.Stream OpenReader( System.String filePathName ) {
+			return Task.Run(
+				() => this.OpenReaderAsync( filePathName )
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task<System.IO.Stream> OpenReaderAsync( System.String filePathName ) {
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.DownloadFile
+			).ConfigureAwait( false );
+
+			System.Net.WebResponse response = null;
+			try {
+				response = await ftp.GetResponseAsync().ConfigureAwait( false );
+				var stream = response.GetResponseStream();
+				var output = new ClientStream(
+					stream,
+					response
+				);
+				response = null;
+				return output;
+			} finally {
+				if ( null != response ) {
+					response.Dispose();
+				}
 			}
 		}
+
+		public sealed override void Overwrite(
+			System.IO.Stream source,
+			System.String filePathName
+		) {
+			Task.Run(
+				() => this.OverwriteAsync(
+					source,
+					filePathName
+				)
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task OverwriteAsync(
+			System.IO.Stream source,
+			System.String filePathName
+		) {
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.UploadFile
+			).ConfigureAwait( false );
+
+			await this.WriteAsync(
+				source,
+				ftp
+			).ConfigureAwait( false );
+
+			using ( var response = await ftp.GetResponseAsync().ConfigureAwait( false ) ) {
+			}
+		}
+
+		public sealed override void Append(
+			System.IO.Stream source,
+			System.String filePathName
+		) {
+			Task.Run(
+				() => this.AppendAsync(
+					source,
+					filePathName
+				)
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task AppendAsync(
+			System.IO.Stream source,
+			System.String filePathName
+		) {
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.AppendFile
+			).ConfigureAwait( false );
+
+			await this.WriteAsync(
+				source,
+				ftp
+			).ConfigureAwait( false );
+
+			using ( var response = await ftp.GetResponseAsync().ConfigureAwait( false ) ) {
+			}
+		}
+
+		#endregion File Operations
+
+
+		#region Directory Operations
 
 		public sealed override void MkDir() {
-			var fd = this.FileDescriptor;
-			System.String dirPath = System.String.IsNullOrEmpty( fd.ExpandedName )
-				? fd.ExpandedPath
-				: this.PathCombine( fd.ExpandedPath, fd.ExpandedName )
-			;
-			var uri = new System.Uri( dirPath );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.MakeDirectory );
-			ftp.GetResponse().Close();
-		}
-		public sealed override void RmDir( System.Boolean recurse ) {
-			var fd = this.FileDescriptor;
-			System.String dirPath = System.String.IsNullOrEmpty( fd.ExpandedName )
-				? fd.ExpandedPath
-				: this.PathCombine( fd.ExpandedPath, fd.ExpandedName )
-			;
-			var uri = new System.Uri( dirPath );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.RemoveDirectory );
-			ftp.GetResponse().Close();
-		}
-		public sealed override void RmDir( System.String filePathName, System.Boolean recurse ) {
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.RemoveDirectory );
-			ftp.GetResponse().Close();
+			Task.Run(
+				() => this.MkDirAsync()
+			).GetAwaiter().GetResult();
 		}
 
+		public sealed override Task MkDirAsync() {
+			var fd = this.FileDescriptor;
+			var directoryPath = System.String.IsNullOrEmpty( fd.ExpandedName )
+				? fd.ExpandedPath
+				: this.PathCombine(
+					fd.ExpandedPath,
+					fd.ExpandedName
+				)
+			;
+			return this.ExecuteAsync(
+				new System.Uri( directoryPath ),
+				System.Net.WebRequestMethods.Ftp.MakeDirectory
+			);
+		}
+
+		public sealed override void RmDir( System.Boolean recurse ) {
+			Task.Run(
+				() => this.RmDirAsync( recurse )
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override Task RmDirAsync( System.Boolean recurse ) {
+			var fd = this.FileDescriptor;
+			var directoryPath = System.String.IsNullOrEmpty( fd.ExpandedName )
+				? fd.ExpandedPath
+				: this.PathCombine(
+					fd.ExpandedPath,
+					fd.ExpandedName
+				)
+			;
+			return this.RmDirAsync(
+				directoryPath,
+				recurse
+			);
+		}
+
+		public sealed override void RmDir(
+			System.String filePathName,
+			System.Boolean recurse
+		) {
+			Task.Run(
+				() => this.RmDirAsync(
+					filePathName,
+					recurse
+				)
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override Task RmDirAsync(
+			System.String filePathName,
+			System.Boolean recurse
+		) {
+			// FTP has no recursive remove-directory command. Preserve the existing
+			// behavior: recurse does not alter the single RemoveDirectory request.
+			return this.ExecuteAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.RemoveDirectory
+			);
+		}
+
+		#endregion Directory Operations
+
+
+		#region List Operations
+
 		public sealed override System.Collections.Generic.IEnumerable<FileEntry> List() {
+			return Task.Run(
+				() => this.ListAsync()
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task<System.Collections.Generic.IEnumerable<FileEntry>> ListAsync() {
 			var fd = this.FileDescriptor;
 			var filePathName = System.String.IsNullOrEmpty( fd.ExpandedName )
 				? fd.ExpandedPath
-				: this.PathCombine( fd.ExpandedPath, fd.ExpandedName )
+				: this.PathCombine(
+					fd.ExpandedPath,
+					fd.ExpandedName
+				)
 			;
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.ListDirectoryDetails );
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.ListDirectoryDetails
+			).ConfigureAwait( false );
+			var lines = await this.ReadLinesAsync( ftp ).ConfigureAwait( false );
+
+			return this.BuildList(
+				lines
+			).ToArray();
+		}
+
+		public sealed override System.Collections.Generic.IEnumerable<FileEntry> ListFiles() {
+			return Task.Run(
+				() => this.ListFilesAsync()
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task<System.Collections.Generic.IEnumerable<FileEntry>> ListFilesAsync() {
+			var fd = this.FileDescriptor;
+			var filePathName = System.String.IsNullOrEmpty( fd.ExpandedName )
+				? fd.ExpandedPath
+				: this.PathCombine(
+					fd.ExpandedPath,
+					fd.ExpandedName
+				)
+			;
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.ListDirectoryDetails
+			).ConfigureAwait( false );
+			var lines = await this.ReadLinesAsync( ftp ).ConfigureAwait( false );
+
+			return this.BuildFileList(
+				lines
+			).ToArray();
+		}
+
+		public sealed override System.Collections.Generic.IEnumerable<FileEntry> ListDirectories() {
+			return Task.Run(
+				() => this.ListDirectoriesAsync()
+			).GetAwaiter().GetResult();
+		}
+
+		public sealed override async Task<System.Collections.Generic.IEnumerable<FileEntry>> ListDirectoriesAsync() {
+			var fd = this.FileDescriptor;
+			var filePathName = System.String.IsNullOrEmpty( fd.ExpandedName )
+				? fd.ExpandedPath
+				: this.PathCombine(
+					fd.ExpandedPath,
+					fd.ExpandedName
+				)
+			;
+			var ftp = await this.GetFtpClientAsync(
+				new System.Uri( filePathName ),
+				System.Net.WebRequestMethods.Ftp.ListDirectoryDetails
+			).ConfigureAwait( false );
+			var lines = await this.ReadLinesAsync( ftp ).ConfigureAwait( false );
+
+			return this.BuildDirectoryList(
+				lines
+			).ToArray();
+		}
+
+		private System.Collections.Generic.IEnumerable<FileEntry> BuildList(
+			System.Collections.Generic.IEnumerable<System.String> lines
+		) {
+			var fd = this.FileDescriptor;
 			var regexPattern = fd.ExpandedRegexPattern;
-			var list = this.ReadLines( ftp );
-			return list.Select(
-				x => new FileEntry {
-					File = this.PathCombine( fd.ExpandedPath, StripNameFromList( x ) ),
-					FileType = x.StartsWith( "d", System.StringComparison.OrdinalIgnoreCase )
+
+			return lines.Select(
+				line => new {
+					Line = line,
+					Name = StripNameFromList( line )
+				}
+			).Select(
+				item => new FileEntry {
+					File = this.PathCombine(
+						fd.ExpandedPath,
+						item.Name
+					),
+					FileType = item.Line.StartsWith(
+						"d",
+						System.StringComparison.OrdinalIgnoreCase
+					)
 						? FileType.Directory
 						: FileType.File
 					,
 					Handler = this
 				}
 			).Where(
-				x => System.String.IsNullOrEmpty( regexPattern )
-					|| System.Text.RegularExpressions.Regex.IsMatch( x.File, regexPattern )
+				entry => System.String.IsNullOrEmpty( regexPattern )
+					|| System.Text.RegularExpressions.Regex.IsMatch(
+						entry.File,
+						regexPattern
+					)
 			);
 		}
-		public sealed override System.Collections.Generic.IEnumerable<FileEntry> ListFiles() {
+
+		private System.Collections.Generic.IEnumerable<FileEntry> BuildFileList(
+			System.Collections.Generic.IEnumerable<System.String> lines
+		) {
 			var fd = this.FileDescriptor;
-			var filePathName = System.String.IsNullOrEmpty( fd.ExpandedName )
-				? fd.ExpandedPath
-				: this.PathCombine( fd.ExpandedPath, fd.ExpandedName )
-			;
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.ListDirectoryDetails );
-			var ldd = this.ReadLines( ftp );
-			var fileList = ldd.Where(
-				x => !x.StartsWith( "d", System.StringComparison.OrdinalIgnoreCase )
-			);
-			var list = fileList.Select(
-				x => StripNameFromList( x )
-			);
 			var regexPattern = fd.ExpandedRegexPattern;
-			return ( System.String.IsNullOrEmpty( regexPattern )
-				? list
-				: list.Where(
-					x => System.Text.RegularExpressions.Regex.IsMatch( x, regexPattern )
+			var names = lines.Where(
+				line => !line.StartsWith(
+					"d",
+					System.StringComparison.OrdinalIgnoreCase
 				)
-			).Where(
-				x => !System.String.IsNullOrEmpty( System.IO.Path.GetExtension( x ) )
 			).Select(
-				x => new FileEntry {
-					File = this.PathCombine( fd.ExpandedPath, x ),
+				line => StripNameFromList( line )
+			);
+
+			if ( !System.String.IsNullOrEmpty( regexPattern ) ) {
+				names = names.Where(
+					name => System.Text.RegularExpressions.Regex.IsMatch(
+						name,
+						regexPattern
+					)
+				);
+			}
+
+			return names.Where(
+				name => !System.String.IsNullOrEmpty(
+					System.IO.Path.GetExtension( name )
+				)
+			).Select(
+				name => new FileEntry {
+					File = this.PathCombine(
+						fd.ExpandedPath,
+						name
+					),
 					FileType = FileType.File,
 					Handler = this
 				}
 			);
 		}
-		public sealed override System.Collections.Generic.IEnumerable<FileEntry> ListDirectories() {
+
+		private System.Collections.Generic.IEnumerable<FileEntry> BuildDirectoryList(
+			System.Collections.Generic.IEnumerable<System.String> lines
+		) {
 			var fd = this.FileDescriptor;
-			var filePathName = System.String.IsNullOrEmpty( fd.ExpandedName )
-				? fd.ExpandedPath
-				: this.PathCombine( fd.ExpandedPath, fd.ExpandedName )
-			;
-			var uri = new System.Uri( filePathName );
-			var ftp = this.GetFtpClient( uri, System.Net.WebRequestMethods.Ftp.ListDirectoryDetails );
 			var regexPattern = fd.ExpandedRegexPattern;
-			var list = this.ReadLines( ftp ).Where(
-				x => x.StartsWith( "d", System.StringComparison.OrdinalIgnoreCase )
+			var output = lines.Where(
+				line => line.StartsWith(
+					"d",
+					System.StringComparison.OrdinalIgnoreCase
+				)
 			).Select(
-				x => StripNameFromList( x )
-			);
-			System.Func<System.String, System.Boolean> regexMatch = null;
-			if ( System.String.IsNullOrEmpty( regexPattern ) ) {
-				regexMatch = x => true;
-			} else {
-				regexMatch = x => System.Text.RegularExpressions.Regex.IsMatch( x, regexPattern );
-			}
-			return list.Select(
-				x => new FileEntry {
-					File = this.PathCombine( fd.ExpandedPath, StripNameFromList( x ) ),
-					FileType = x.StartsWith( "d", System.StringComparison.OrdinalIgnoreCase )
-						? FileType.Directory
-						: FileType.File
-					,
+				line => StripNameFromList( line )
+			).Select(
+				name => new FileEntry {
+					File = this.PathCombine(
+						fd.ExpandedPath,
+						name
+					),
+					FileType = FileType.Directory,
 					Handler = this
 				}
-			).Where(
-				x => regexMatch( x.File )
 			);
+
+			return System.String.IsNullOrEmpty( regexPattern )
+				? output
+				: output.Where(
+					entry => System.Text.RegularExpressions.Regex.IsMatch(
+						entry.File,
+						regexPattern
+					)
+				)
+			;
 		}
+
+		#endregion List Operations
+
 		#endregion methods
 
 
 		#region static methods
+
 		private static System.String StripNameFromList( System.String listLine ) {
-			var q = listLine.Split( theSpaceSplitArray, 9, System.StringSplitOptions.RemoveEmptyEntries );
-			return q[ q.Length - 1 ];
+			if ( System.String.IsNullOrEmpty( listLine ) ) {
+				throw new System.ArgumentNullException( nameof( listLine ) );
+			}
+
+			var parts = listLine.Split(
+				theSpaceSplitArray,
+				9,
+				System.StringSplitOptions.RemoveEmptyEntries
+			);
+			return parts[ parts.Length - 1 ];
 		}
 
-		#endregion
+		#endregion static methods
+
 	}
 
 }
