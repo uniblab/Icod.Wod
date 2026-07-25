@@ -61,7 +61,6 @@ namespace Icod.Wod.File {
 
 
 		#region methods
-
 		#region File Operations
 
 		public abstract void TouchFile();
@@ -190,17 +189,13 @@ namespace Icod.Wod.File {
 		#endregion List Operations
 
 
-		public System.String PathCombine(
-			System.String path,
-			System.String name
-		) {
+		public System.String PathCombine( System.String path, System.String name ) {
 			return FileHelper.PathCombine(
 				path,
 				this.PathSeparator,
 				name
 			);
 		}
-
 		#endregion methods
 
 	}

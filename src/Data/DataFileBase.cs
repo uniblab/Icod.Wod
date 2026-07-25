@@ -52,49 +52,7 @@ namespace Icod.Wod.Data {
 
 
 		#region methods
-		#region Writer Operations
-
-		public virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
-			this.WriteRecords( workOrder, source.ReadTables( workOrder ).OfType<System.Data.DataTable>() );
-		}
-
-		// New async workflow to leverage modern async data providers
-		public virtual async System.Threading.Tasks.Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
-			var dataTables = await source.ReadTablesAsync( workOrder ).ConfigureAwait( false );
-			this.WriteRecords( workOrder, dataTables.OfType<System.Data.DataTable>() );
-		}
-
-		protected virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataTable> source ) {
-			if ( ( source is null ) || !source.Any() ) {
-				if ( this.WriteIfEmpty ) {
-					throw new System.ArgumentNullException( nameof( source ) );
-				} else {
-					return;
-				}
-			}
-			using ( var table = source.FirstOrDefault() ) {
-				this.WriteRecords( workOrder, table );
-			}
-		}
-
-		protected virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Data.DataTable source ) {
-			if ( source is null ) {
-				if ( this.WriteIfEmpty ) {
-					throw new System.ArgumentNullException( nameof( source ) );
-				} else {
-					return;
-				}
-			}
-			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
-			this.WriteRecords( workOrder, source.Columns.OfType<System.Data.DataColumn>(), source.Rows.OfType<System.Data.DataRow>() );
-		}
-
-		protected abstract void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows );
-
-		#endregion Writer Operations
-
 		#region Helper Methods
-
 		protected System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> BuildFormatMap( System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns ) {
 			if ( ( dbColumns is null ) || !dbColumns.Any() ) {
 				throw new System.ArgumentNullException( nameof( dbColumns ) );
@@ -108,18 +66,6 @@ namespace Icod.Wod.Data {
 				output.Add( missing, new TextFileColumn() { Name = missing.ColumnName } );
 			}
 			return output;
-		}
-
-		protected void WriteFile( System.IO.Stream stream ) {
-			stream = stream ?? throw new System.ArgumentNullException( nameof( stream ) );
-			var handler = this.GetFileHandler( this.WorkOrder );
-			var dfpn = handler.PathCombine( this.ExpandedPath, this.ExpandedName );
-			_ = stream.Seek( 0, System.IO.SeekOrigin.Begin );
-			if ( this.Append ) {
-				handler.Append( stream, dfpn );
-			} else {
-				handler.Overwrite( stream, dfpn );
-			}
 		}
 
 		protected System.Collections.Generic.IEnumerable<Icod.Wod.File.FileEntry> GetFiles() {
@@ -182,6 +128,91 @@ namespace Icod.Wod.Data {
 			} );
 		}
 		#endregion Reader Interfaces
+
+		#region Writer Operations
+		public virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
+			this.WriteRecords( workOrder, source.ReadTables( workOrder ).OfType<System.Data.DataTable>() );
+		}
+
+		public virtual async Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
+			var dataTables = await source.ReadTablesAsync( workOrder ).ConfigureAwait( false );
+			await this.WriteRecordsAsync( workOrder, dataTables.OfType<System.Data.DataTable>() ).ConfigureAwait( false );
+		}
+
+		protected virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataTable> source ) {
+			if ( ( source is null ) || !source.Any() ) {
+				if ( this.WriteIfEmpty ) {
+					throw new System.ArgumentNullException( nameof( source ) );
+				} else {
+					return;
+				}
+			}
+			using ( var table = source.FirstOrDefault() ) {
+				this.WriteRecords( workOrder, table );
+			}
+		}
+		protected virtual async Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataTable> source ) {
+			if ( ( source is null ) || !source.Any() ) {
+				if ( this.WriteIfEmpty ) {
+					throw new System.ArgumentNullException( nameof( source ) );
+				} else {
+					return;
+				}
+			}
+			using ( var table = source.FirstOrDefault() ) {
+				await this.WriteRecordsAsync( workOrder, table ).ConfigureAwait( false );
+			}
+		}
+
+		protected virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Data.DataTable source ) {
+			if ( source is null ) {
+				if ( this.WriteIfEmpty ) {
+					throw new System.ArgumentNullException( nameof( source ) );
+				} else {
+					return;
+				}
+			}
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			this.WriteRecords( workOrder, source.Columns.OfType<System.Data.DataColumn>(), source.Rows.OfType<System.Data.DataRow>() );
+		}
+		protected virtual async Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, System.Data.DataTable source ) {
+			if ( source is null ) {
+				if ( this.WriteIfEmpty ) {
+					throw new System.ArgumentNullException( nameof( source ) );
+				} else {
+					return;
+				}
+			}
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			await this.WriteRecordsAsync( workOrder, source.Columns.OfType<System.Data.DataColumn>(), source.Rows.OfType<System.Data.DataRow>() ).ConfigureAwait( false );
+		}
+
+		protected abstract void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows );
+		protected abstract Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows );
+
+		protected void WriteFile( System.IO.Stream stream ) {
+			stream = stream ?? throw new System.ArgumentNullException( nameof( stream ) );
+			var handler = this.GetFileHandler( this.WorkOrder );
+			var dfpn = handler.PathCombine( this.ExpandedPath, this.ExpandedName );
+			_ = stream.Seek( 0, System.IO.SeekOrigin.Begin );
+			if ( this.Append ) {
+				handler.Append( stream, dfpn );
+			} else {
+				handler.Overwrite( stream, dfpn );
+			}
+		}
+		protected async Task WriteFileAsync( System.IO.Stream stream ) {
+			stream = stream ?? throw new System.ArgumentNullException( nameof( stream ) );
+			var handler = this.GetFileHandler( this.WorkOrder );
+			var dfpn = handler.PathCombine( this.ExpandedPath, this.ExpandedName );
+			_ = stream.Seek( 0, System.IO.SeekOrigin.Begin );
+			if ( this.Append ) {
+				await handler.AppendAsync( stream, dfpn );
+			} else {
+				await handler.OverwriteAsync( stream, dfpn );
+			}
+		}
+		#endregion Writer Operations
 		#endregion methods
 
 

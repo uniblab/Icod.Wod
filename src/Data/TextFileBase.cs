@@ -15,8 +15,10 @@ namespace Icod.Wod.Data {
 		protected const System.Char Comma = ',';
 		protected const System.Char Tab = '\t';
 		protected static readonly System.Action<System.IO.StreamWriter> EmptyEolWriter;
+		protected static readonly System.Func<System.IO.StreamWriter, System.Threading.Tasks.Task> EmptyEolWriterAsync;
 
 		private System.Action<System.IO.StreamWriter> myEolWriter;
+		private System.Func<System.IO.StreamWriter, System.Threading.Tasks.Task> myEolWriterAsync;
 		private System.Boolean myHasHeader;
 		private System.Int32 mySkip;
 		private System.Boolean myConvertEmptyStringToNull;
@@ -28,6 +30,7 @@ namespace Icod.Wod.Data {
 		static TextFileBase() {
 			EmptyEolWriter = x => {
 			};
+			EmptyEolWriterAsync = x => System.Threading.Tasks.Task.CompletedTask;
 		}
 
 		protected TextFileBase() : base() {
@@ -36,6 +39,7 @@ namespace Icod.Wod.Data {
 			myConvertEmptyStringToNull = true;
 			myTrimValues = true;
 			myEolWriter = x => x.Write( DefaultRecordSeparator );
+			myEolWriterAsync = x => x.WriteAsync( DefaultRecordSeparator );
 		}
 		#endregion .ctor
 
@@ -81,6 +85,16 @@ namespace Icod.Wod.Data {
 			}
 		}
 
+		[System.Xml.Serialization.XmlIgnore]
+		protected System.Func<System.IO.StreamWriter, System.Threading.Tasks.Task> EolWriterAsync {
+			get {
+				return myEolWriterAsync ?? EmptyEolWriterAsync;
+			}
+			set {
+				myEolWriterAsync = value ?? EmptyEolWriterAsync;
+			}
+		}
+
 		[System.Xml.Serialization.XmlAttribute(
 			"convertEmptyStringToNull",
 			Namespace = "http://Icod.Wod"
@@ -122,6 +136,7 @@ namespace Icod.Wod.Data {
 
 
 		#region methods
+		#region helper
 		protected virtual System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
 			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
 			if ( ( columns is null ) || !columns.Any() ) {
@@ -163,7 +178,9 @@ namespace Icod.Wod.Data {
 			}
 			return output;
 		}
+		#endregion helper
 
+		#region read
 		protected sealed override System.Data.DataTable ReadFile( System.String filePathName, System.IO.StreamReader file ) {
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 			if ( System.String.IsNullOrEmpty( filePathName ) ) {
@@ -286,7 +303,6 @@ namespace Icod.Wod.Data {
 				s++;
 			}
 		}
-
 		protected abstract System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file );
 		protected abstract Task<System.Data.DataRow> ReadRecordAsync( System.Data.DataTable table, System.IO.StreamReader file );
 		protected abstract System.Collections.Generic.IEnumerable<System.String> ReadRecord( System.IO.StreamReader file );
@@ -295,10 +311,32 @@ namespace Icod.Wod.Data {
 #else
 		protected abstract Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync( System.IO.StreamReader file );
 #endif
+		#endregion read
+
+		#region write
+		protected virtual void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> sourceColumns ) {
+#if DEBUG
+			writer ??= throw new System.ArgumentNullException( nameof( writer ) );
+#endif
+			if ( this.HasHeader ) {
+				this.WriteHeader( writer, sourceColumns, this.Columns );
+			}
+		}
+		protected abstract void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns, System.Collections.Generic.IEnumerable<ColumnBase> fileColumns );
+		protected virtual async Task WriteHeaderAsync( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> sourceColumns ) {
+			if ( this.HasHeader ) {
+				await this.WriteHeaderAsync(
+					writer,
+					sourceColumns,
+					this.Columns
+				).ConfigureAwait( false );
+			}
+		}
+		protected abstract Task WriteHeaderAsync( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns, System.Collections.Generic.IEnumerable<ColumnBase> fileColumns );
 
 		protected sealed override void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows ) {
 #if DEBUG
-			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			workOrder ??= throw new System.ArgumentNullException( nameof( workOrder ) );
 #endif
 			var cols = ( columns ?? System.Array.Empty<System.Data.DataColumn>() );
 			if ( this.WriteIfEmpty ) {
@@ -323,12 +361,6 @@ namespace Icod.Wod.Data {
 				}
 			}
 		}
-		protected virtual void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> sourceColumns ) {
-			if ( this.HasHeader ) {
-				this.WriteHeader( writer, sourceColumns, this.Columns );
-			}
-		}
-		protected abstract void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns, System.Collections.Generic.IEnumerable<ColumnBase> fileColumns );
 		protected void WriteRow( System.IO.StreamWriter writer, System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
 			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
 			if ( ( columns is null ) || !columns.Any() ) {
@@ -341,6 +373,23 @@ namespace Icod.Wod.Data {
 			writer.Write( this.GetRow( formatMap, columns, row ) );
 			this.EolWriter( writer );
 		}
+		protected async Task WriteRowAsync( System.IO.StreamWriter writer, System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
+			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
+			if ( ( columns is null ) || !columns.Any() ) {
+				throw new System.ArgumentNullException( nameof( columns ) );
+			} else if ( ( formatMap is null ) || !formatMap.Any() ) {
+				throw new System.ArgumentNullException( nameof( formatMap ) );
+			} else if ( writer is null ) {
+				throw new System.ArgumentNullException( nameof( writer ) );
+			}
+			await writer.WriteAsync(
+				this.GetRow( formatMap, columns, row )
+			).ConfigureAwait( false );
+			await this.EolWriterAsync(
+				writer
+			).ConfigureAwait( false );
+		}
+		#endregion write
 		#endregion methods
 
 	}

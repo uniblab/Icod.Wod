@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
@@ -57,6 +58,47 @@ namespace Icod.Wod.Data {
 					buffer.Flush();
 					buffer.Seek( 0, System.IO.SeekOrigin.Begin );
 					this.WriteFile( buffer );
+				}
+			}
+		}
+		protected sealed override async Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows ) {
+#if DEBUG
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+#endif
+			var cols = ( columns ?? System.Array.Empty<System.Data.DataColumn>() );
+			if ( this.WriteIfEmpty ) {
+				if ( !cols.Any() ) {
+					throw new System.ArgumentNullException( nameof( columns ) );
+				}
+			} else if (
+				( !( rows ?? System.Array.Empty<System.Data.DataRow>() ).Any() )
+				|| ( !cols.Any() )
+			) {
+				return;
+			}
+
+			var collection = new System.Collections.Generic.List<System.Collections.Generic.IDictionary<System.String, System.Object>>();
+			var keys = columns.Select(
+				x => x.ColumnName
+			);
+			System.Collections.Generic.Dictionary<System.String, System.Object> record = null;
+			foreach ( var row in rows ) {
+				record = new System.Collections.Generic.Dictionary<System.String, System.Object>( System.StringComparer.OrdinalIgnoreCase );
+				foreach ( var key in keys ) {
+					record.Add( key, row[ key ] );
+				}
+				collection.Add( record );
+			}
+
+			if ( ( 0 < collection.Count ) || this.WriteIfEmpty ) {
+				using ( var buffer = new System.IO.MemoryStream() ) {
+					using ( var writer = new System.IO.StreamWriter( buffer, this.GetEncoding(), this.BufferLength, true ) ) {
+						new Newtonsoft.Json.JsonSerializer().Serialize( writer, collection, typeof( System.Collections.Generic.IEnumerable<System.Collections.Generic.IDictionary<System.String, System.Object>> ) );
+						await writer.FlushAsync().ConfigureAwait( false );
+					}
+					await buffer.FlushAsync().ConfigureAwait( false );
+					buffer.Seek( 0, System.IO.SeekOrigin.Begin );
+					await this.WriteFileAsync( buffer ).ConfigureAwait( false );
 				}
 			}
 		}

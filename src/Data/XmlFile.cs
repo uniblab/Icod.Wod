@@ -48,6 +48,159 @@ namespace Icod.Wod.Data {
 				}
 			}
 		}
+		protected sealed override async Task WriteRecordsAsync(
+			WorkOrder workOrder,
+			System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns,
+			System.Collections.Generic.IEnumerable<System.Data.DataRow> rows
+		) {
+#if DEBUG
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			columns = columns ?? throw new System.ArgumentNullException( nameof( columns ) );
+			rows = rows ?? throw new System.ArgumentNullException( nameof( rows ) );
+#endif
+
+			var columnArray = columns.ToArray();
+			var rowArray = rows.ToArray();
+
+			var tableName = ( 0 < rowArray.Length )
+				? rowArray[ 0 ].Table.TableName.TrimToNull()
+				: "table1"
+			?? "table1";
+
+			using ( var table = new System.Data.DataTable( tableName ) ) {
+				foreach ( var column in columnArray ) {
+					table.Columns.Add(
+						column.ColumnName
+					);
+				}
+
+				foreach ( var row in rowArray ) {
+					table.Rows.Add(
+						row.ItemArray
+					);
+				}
+
+				using ( var buffer = new System.IO.MemoryStream() ) {
+					await WriteXmlAsync(
+						table,
+						buffer
+					).ConfigureAwait( false );
+
+					buffer.Position = 0;
+
+					var handler = this.GetFileHandler(
+						workOrder
+					);
+					var filePathName = handler.PathCombine(
+						this.ExpandedPath,
+						this.ExpandedName
+					);
+
+					await handler.OverwriteAsync(
+						buffer,
+						filePathName
+					).ConfigureAwait( false );
+				}
+			}
+		}
+		private static async Task WriteXmlAsync(
+			System.Data.DataTable table,
+			System.IO.Stream destination
+		) {
+			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
+			destination = destination ?? throw new System.ArgumentNullException( nameof( destination ) );
+
+			if ( !destination.CanWrite ) {
+				throw new System.ArgumentException(
+					"The destination stream is not writable.",
+					nameof( destination )
+				);
+			}
+
+			var settings = new System.Xml.XmlWriterSettings {
+				Async = true,
+				CloseOutput = false,
+				ConformanceLevel = System.Xml.ConformanceLevel.Document,
+				Encoding = new System.Text.UTF8Encoding(
+					encoderShouldEmitUTF8Identifier: false
+				),
+				Indent = true,
+				OmitXmlDeclaration = false
+			};
+
+			using ( var writer = System.Xml.XmlWriter.Create(
+				destination,
+				settings
+			) ) {
+				/*
+				 * DataSet.WriteXml(Stream) normally produces:
+				 *
+				 * <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+				 * <NewDataSet>
+				 *     ...
+				 * </NewDataSet>
+				 */
+				await writer.WriteStartDocumentAsync(
+					standalone: true
+				).ConfigureAwait( false );
+
+				await writer.WriteStartElementAsync(
+					null,
+					"NewDataSet",
+					null
+				).ConfigureAwait( false );
+
+				var tableElementName = System.Xml.XmlConvert.EncodeLocalName(
+					table.TableName
+				);
+
+				foreach ( System.Data.DataRow row in table.Rows ) {
+					await writer.WriteStartElementAsync(
+						null,
+						tableElementName,
+						null
+					).ConfigureAwait( false );
+
+					foreach ( System.Data.DataColumn column in table.Columns ) {
+						var value = row[ column ];
+
+						/*
+						 * DataSet.WriteXml omits ordinary element-mapped columns whose
+						 * value is DBNull.
+						 */
+						if (
+							System.DBNull.Value.Equals( value )
+							|| ( value is null )
+						) {
+							continue;
+						}
+
+						await writer.WriteStartElementAsync(
+							null,
+							System.Xml.XmlConvert.EncodeLocalName(
+								column.ColumnName
+							),
+							null
+						).ConfigureAwait( false );
+
+						await writer.WriteStringAsync(
+							System.Convert.ToString(
+								value,
+								table.Locale
+							) ?? System.String.Empty
+						).ConfigureAwait( false );
+
+						await writer.WriteEndElementAsync().ConfigureAwait( false );
+					}
+
+					await writer.WriteEndElementAsync().ConfigureAwait( false );
+				}
+
+				await writer.WriteEndElementAsync().ConfigureAwait( false );
+				await writer.WriteEndDocumentAsync().ConfigureAwait( false );
+				await writer.FlushAsync().ConfigureAwait( false );
+			}
+		}
 
 		protected sealed override System.Data.DataTable ReadFile( System.String filePathName, System.IO.StreamReader file ) {
 #if DEBUG

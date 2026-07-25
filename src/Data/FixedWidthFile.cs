@@ -1,5 +1,7 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System;
+using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -89,46 +91,8 @@ namespace Icod.Wod.Data {
 
 
 		#region methods
-
-		protected sealed override System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns(
-			System.IO.StreamReader file
-		) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			var columns = this.Columns ?? System.Array.Empty<ColumnBase>();
-			if ( 0 == columns.Length ) {
-				throw new System.InvalidOperationException();
-			} else if (
-				columns.Any(
-					x => x.Length < -1
-				)
-			) {
-				throw new System.InvalidOperationException(
-					"All column lengths must be positive."
-				);
-			}
-
-			return columns.Select(
-				x => new System.Data.DataColumn(
-					x.Name,
-					typeof( System.String )
-				) {
-					MaxLength = x.Length
-				}
-			).ToArray();
-		}
-
-		protected sealed override Task<System.Collections.Generic.IEnumerable<System.Data.DataColumn>> BuildColumnsAsync(
-			System.IO.StreamReader file
-		) {
-			return Task.FromResult(
-				this.BuildColumns( file )
-			);
-		}
-
-		protected sealed override System.Data.DataRow ReadRecord(
-			System.Data.DataTable table,
-			System.IO.StreamReader file
-		) {
+		#region read
+		protected sealed override System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
@@ -138,10 +102,7 @@ namespace Icod.Wod.Data {
 			);
 		}
 
-		protected sealed override async Task<System.Data.DataRow> ReadRecordAsync(
-			System.Data.DataTable table,
-			System.IO.StreamReader file
-		) {
+		protected sealed override async Task<System.Data.DataRow> ReadRecordAsync( System.Data.DataTable table, System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
@@ -183,11 +144,8 @@ namespace Icod.Wod.Data {
 				layout.ColumnLengths
 			);
 		}
-
 #if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
-		protected sealed override async System.Collections.Generic.IAsyncEnumerable<System.String> ReadRecordAsync(
-			System.IO.StreamReader file
-		) {
+		protected sealed override async System.Collections.Generic.IAsyncEnumerable<System.String> ReadRecordAsync( System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
@@ -198,9 +156,7 @@ namespace Icod.Wod.Data {
 			}
 		}
 #else
-		protected sealed override async Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync(
-			System.IO.StreamReader file
-		) {
+		protected sealed override async Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync( System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
@@ -209,10 +165,7 @@ namespace Icod.Wod.Data {
 			).ConfigureAwait( false );
 		}
 #endif
-
-		private async Task<System.String[]> ReadRecordValuesAsync(
-			System.IO.StreamReader file
-		) {
+		private async Task<System.String[]> ReadRecordValuesAsync( System.IO.StreamReader file ) {
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 
 			var layout = this.GetRecordLayout();
@@ -235,7 +188,38 @@ namespace Icod.Wod.Data {
 				layout.ColumnLengths
 			);
 		}
+		#endregion read
 
+		#region helper
+		protected sealed override System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			var columns = this.Columns ?? System.Array.Empty<ColumnBase>();
+			if ( 0 == columns.Length ) {
+				throw new System.InvalidOperationException();
+			} else if (
+				columns.Any(
+					x => x.Length < -1
+				)
+			) {
+				throw new System.InvalidOperationException(
+					"All column lengths must be positive."
+				);
+			}
+
+			return columns.Select(
+				x => new System.Data.DataColumn(
+					x.Name,
+					typeof( System.String )
+				) {
+					MaxLength = x.Length
+				}
+			).ToArray();
+		}
+		protected sealed override Task<System.Collections.Generic.IEnumerable<System.Data.DataColumn>> BuildColumnsAsync( System.IO.StreamReader file ) {
+			return Task.FromResult(
+				this.BuildColumns( file )
+			);
+		}
 		private RecordLayout GetRecordLayout() {
 			var columns = this.Columns ?? System.Array.Empty<ColumnBase>();
 			var lengths = columns.Select(
@@ -244,15 +228,10 @@ namespace Icod.Wod.Data {
 
 			return new RecordLayout(
 				lengths,
-				lengths.Sum()
-					+ ( this.RecordSeparator ?? System.String.Empty ).Length
+				lengths.Sum() + ( this.RecordSeparator ?? System.String.Empty ).Length
 			);
 		}
-
-		private System.String[] ParseRecord(
-			System.String record,
-			System.Collections.Generic.IEnumerable<System.Int32> columnLengths
-		) {
+		private System.String[] ParseRecord( System.String record, System.Collections.Generic.IEnumerable<System.Int32> columnLengths ) {
 			var output = new System.Collections.Generic.List<System.String>();
 			var offset = 0;
 			var columnReader = this.ColumnReader;
@@ -270,13 +249,17 @@ namespace Icod.Wod.Data {
 
 			return output.ToArray();
 		}
+		#endregion helper
 
+		#region write
 		protected sealed override void WriteHeader(
 			System.IO.StreamWriter writer,
 			System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns,
 			System.Collections.Generic.IEnumerable<ColumnBase> fileColumns
 		) {
+#if DEBUG
 			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
+#endif
 			if ( ( fileColumns is null ) || !fileColumns.Any() ) {
 				throw new System.ArgumentNullException( nameof( fileColumns ) );
 			} else if ( ( dbColumns is null ) || !dbColumns.Any() ) {
@@ -306,26 +289,65 @@ namespace Icod.Wod.Data {
 				)
 			);
 
-			writer.Write( line );
+			writer.Write( System.String.Join( null, line ) );
 			this.EolWriter( writer );
 		}
+		protected sealed override async Task WriteHeaderAsync(
+			System.IO.StreamWriter writer,
+			System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns,
+			System.Collections.Generic.IEnumerable<ColumnBase> fileColumns
+		) {
+#if DEBUG
+			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
+#endif
+			if ( ( fileColumns is null ) || !fileColumns.Any() ) {
+				throw new System.ArgumentNullException( nameof( fileColumns ) );
+			} else if ( ( dbColumns is null ) || !dbColumns.Any() ) {
+				throw new System.ArgumentNullException( nameof( dbColumns ) );
+			}
 
+			var line = dbColumns.Select(
+				x => x.ColumnName
+			).Where(
+				x => fileColumns.Select(
+					y => y.Name
+				).Contains(
+					x,
+					System.StringComparer.OrdinalIgnoreCase
+				)
+			).Select(
+				x => x.PadRight(
+					fileColumns.First(
+						y => y.Name.Equals( x )
+					).Length,
+					' '
+				).Substring(
+					0,
+					this.Columns.First(
+						y => y.Name.Equals( x )
+					).Length
+				)
+			).ToArray();
+			await writer.WriteAsync( System.String.Join( null, line ) );
+			await this.EolWriterAsync( writer );
+		}
+		protected sealed override Task WriteRecordsAsync( WorkOrder workOrder, IEnumerable<DataColumn> columns, IEnumerable<DataRow> rows ) {
+#if DEBUG
+			this.WorkOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+#endif
+			throw new NotImplementedException();
+		}
+		#endregion write
 		#endregion methods
 
 
 		#region static methods
-
-		private static System.String SubStr(
-			System.String value,
-			System.Int32 startIndex,
-			System.Int32 length
-		) {
+		private static System.String SubStr( System.String value, System.Int32 startIndex, System.Int32 length ) {
 			return value.Substring(
 				startIndex,
 				length
 			);
 		}
-
 		#endregion static methods
 
 
