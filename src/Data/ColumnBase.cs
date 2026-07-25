@@ -1,4 +1,4 @@
-// Copyright (C) 2025  Timothy J. Bruce
+// Copyright (C) 2026  Timothy J. Bruce
 
 namespace Icod.Wod.Data {
 
@@ -29,6 +29,7 @@ namespace Icod.Wod.Data {
 			get;
 			set;
 		}
+
 		[System.Xml.Serialization.XmlAttribute(
 			"length",
 			Namespace = "http://Icod.Wod"
@@ -42,6 +43,7 @@ namespace Icod.Wod.Data {
 				myLength = value;
 			}
 		}
+
 		[System.Xml.Serialization.XmlAttribute(
 			"nullReplacementText",
 			Namespace = "http://Icod.Wod"

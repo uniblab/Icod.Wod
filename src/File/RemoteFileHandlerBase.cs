@@ -1,4 +1,6 @@
-// Copyright (C) 2025  Timothy J. Bruce
+// Copyright (C) 2026  Timothy J. Bruce
+
+using System.Threading.Tasks;
 
 namespace Icod.Wod.File {
 
@@ -24,8 +26,11 @@ namespace Icod.Wod.File {
 
 
 		#region methods
+
 		protected virtual System.Collections.Generic.IEnumerable<System.String> ReadLines( System.Net.WebRequest request ) {
-			System.Collections.Generic.List<System.String> output = new System.Collections.Generic.List<System.String>();
+			request = request ?? throw new System.ArgumentNullException( nameof( request ) );
+
+			var output = new System.Collections.Generic.List<System.String>();
 			using ( var response = request.GetResponse() ) {
 				using ( var stream = response.GetResponseStream() ) {
 					using ( var reader = new System.IO.StreamReader( stream ) ) {
@@ -39,6 +44,25 @@ namespace Icod.Wod.File {
 			}
 			return output;
 		}
+
+		protected virtual async Task<System.Collections.Generic.IEnumerable<System.String>> ReadLinesAsync( System.Net.WebRequest request ) {
+			request = request ?? throw new System.ArgumentNullException( nameof( request ) );
+
+			var output = new System.Collections.Generic.List<System.String>();
+			using ( var response = await request.GetResponseAsync().ConfigureAwait( false ) ) {
+				using ( var stream = response.GetResponseStream() ) {
+					using ( var reader = new System.IO.StreamReader( stream ) ) {
+						System.String line = await reader.ReadLineAsync().ConfigureAwait( false );
+						while ( null != line ) {
+							output.Add( line );
+							line = await reader.ReadLineAsync().ConfigureAwait( false );
+						}
+					}
+				}
+			}
+			return output;
+		}
+
 		#endregion methods
 
 	}

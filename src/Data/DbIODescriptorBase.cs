@@ -1,5 +1,6 @@
-// Copyright (C) 2025  Timothy J. Bruce
+// Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
 
@@ -119,7 +120,7 @@ namespace Icod.Wod.Data {
 
 		protected virtual System.Collections.Generic.IEnumerable<System.Data.Common.DataColumnMapping> CreateDataColumnMapping( System.Data.DataTable source, System.Data.DataTable dest ) {
 			dest = dest ?? throw new System.ArgumentNullException( nameof( dest ) );
-			source = source ?? throw new System.ArgumentNullException( nameof( source) );
+			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 
 			var destNames = dest.Columns.OfType<System.Data.DataColumn>().Select(
 				x => x.ColumnName
@@ -215,6 +216,8 @@ namespace Icod.Wod.Data {
 			return output;
 		}
 
+		#region Table Operations
+
 		public virtual System.Collections.Generic.IEnumerable<System.Data.DataTable> ReadTables( Icod.Wod.WorkOrder workOrder ) {
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 
@@ -223,13 +226,38 @@ namespace Icod.Wod.Data {
 					using ( var adapter = this.CreateDataAdapter( connection, workOrder, command ) ) {
 						using ( var set = new System.Data.DataSet() ) {
 							_ = adapter.Fill( set );
-							return set.Tables.OfType<System.Data.DataTable>();
+							return set.Tables.OfType<System.Data.DataTable>().ToArray();
 						}
 					}
 				}
 			}
 		}
+
+		public virtual System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<System.Data.DataTable>> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+
+			// DbDataAdapter does not expose asynchronous Fill operations. Run the
+			// existing provider-neutral workflow on a worker thread and return a
+			// fully materialized table collection.
+			return System.Threading.Tasks.Task.Run( () => this.ReadTables( workOrder ) );
+		}
+
 		public virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
+			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+
+			this.WriteRecords( workOrder, source.ReadTables( workOrder ) );
+		}
+
+		public virtual async System.Threading.Tasks.Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
+			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+
+			var tables = await source.ReadTablesAsync( workOrder ).ConfigureAwait( false );
+			this.WriteRecords( workOrder, tables );
+		}
+
+		protected virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataTable> source ) {
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 
@@ -242,32 +270,35 @@ namespace Icod.Wod.Data {
 							this.FillSchema( adapter, set );
 							var tableName = this.NamespaceTableName;
 							var dest = set.Tables[ tableName ];
-							foreach ( var t in source.ReadTables( workOrder ) ) {
-								if ( System.String.IsNullOrEmpty( t.TableName ) && !System.String.IsNullOrEmpty( dest.TableName ) ) {
-									t.TableName = dest.TableName;
-								}
-								amap.Clear();
-								tmap = amap.Add( "Table", t.TableName );
-								foreach ( var cmap in this.CreateDataColumnMapping( t, dest ) ) {
-									_ = tmap.ColumnMappings.Add( cmap );
-								}
-								if ( !System.String.IsNullOrEmpty( this.SchemaQuery ) ) {
-									using ( var ic = cb.GetInsertCommand() ) {
-										var ct = this.CommandTimeout;
-										ic.CommandTimeout = ( -2 == ct ) ? cnxn.ConnectionTimeout : ct;
-										adapter.InsertCommand = ic;
+							foreach ( var t in source ) {
+								using ( t ) {
+									if ( System.String.IsNullOrEmpty( t.TableName ) && !System.String.IsNullOrEmpty( dest.TableName ) ) {
+										t.TableName = dest.TableName;
+									}
+									amap.Clear();
+									tmap = amap.Add( "Table", t.TableName );
+									foreach ( var cmap in this.CreateDataColumnMapping( t, dest ) ) {
+										_ = tmap.ColumnMappings.Add( cmap );
+									}
+									if ( !System.String.IsNullOrEmpty( this.SchemaQuery ) ) {
+										using ( var ic = cb.GetInsertCommand() ) {
+											var ct = this.CommandTimeout;
+											ic.CommandTimeout = ( -2 == ct ) ? cnxn.ConnectionTimeout : ct;
+											adapter.InsertCommand = ic;
+											_ = adapter.Update( t );
+										}
+									} else {
 										_ = adapter.Update( t );
 									}
-								} else {
-									_ = adapter.Update( t );
 								}
-								t.Dispose();
 							}
 						}
 					}
 				}
 			}
 		}
+
+		#endregion Table Operations
 
 		protected virtual void FillSchema( System.Data.Common.DbDataAdapter adapter, System.Data.DataSet set ) {
 			set = set ?? throw new System.ArgumentNullException( nameof( set ) );
