@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
 
@@ -81,6 +82,16 @@ namespace Icod.Wod.Data {
 				throw;
 			}
 			return table;
+		}
+		protected sealed override Task<System.Data.DataTable> ReadFileAsync( System.String filePathName, System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( System.String.IsNullOrEmpty( filePathName ) ) {
+				throw new System.ArgumentNullException( nameof( filePathName ) );
+			}
+
+			return System.Threading.Tasks.Task.Run(
+				() => this.ReadFile( filePathName, file )
+			);
 		}
 		#endregion methods
 

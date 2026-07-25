@@ -159,16 +159,10 @@ namespace Icod.Wod.File {
 
 		public abstract void MkDir();
 		public abstract void RmDir( System.Boolean recurse );
-		public abstract void RmDir(
-			System.String filePathName,
-			System.Boolean recurse
-		);
+		public abstract void RmDir( System.String filePathName, System.Boolean recurse );
 		public abstract Task MkDirAsync();
 		public abstract Task RmDirAsync( System.Boolean recurse );
-		public abstract Task RmDirAsync(
-			System.String filePathName,
-			System.Boolean recurse
-		);
+		public abstract Task RmDirAsync( System.String filePathName, System.Boolean recurse );
 		#endregion Directory Operations
 
 

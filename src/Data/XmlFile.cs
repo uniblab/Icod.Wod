@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
 
@@ -47,6 +48,7 @@ namespace Icod.Wod.Data {
 				}
 			}
 		}
+
 		protected sealed override System.Data.DataTable ReadFile( System.String filePathName, System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
@@ -75,6 +77,99 @@ namespace Icod.Wod.Data {
 			}
 			return table;
 		}
+		protected sealed override async Task<System.Data.DataTable> ReadFileAsync( System.String filePathName, System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( System.String.IsNullOrEmpty( filePathName ) ) {
+				throw new System.ArgumentNullException( nameof( filePathName ) );
+			}
+
+			System.Data.DataTable table;
+			try {
+				var set = await ReadDataSetAsync( file ).ConfigureAwait( false );
+
+				if ( 1 > set.Tables.Count ) {
+					throw new System.Data.DataException( "The XML document did not contain a DataTable." );
+				}
+
+				table = set.Tables[ 0 ];
+
+				AddFileColumns( table, filePathName );
+			} catch ( System.Exception e ) {
+				if ( !e.Data.Contains( "%wod:FilePathName%" ) ) {
+					e.Data.Add(
+						"%wod:FilePathName%",
+						filePathName
+					);
+				} else {
+					e.Data[ "%wod:FilePathName%" ] = filePathName;
+				}
+
+				var fileName = System.IO.Path.GetFileName(
+					filePathName
+				);
+				if ( !e.Data.Contains( "%wod:FileName%" ) ) {
+					e.Data.Add(
+						"%wod:FileName%",
+						fileName
+					);
+				} else {
+					e.Data[ "%wod:FileName%" ] = fileName;
+				}
+
+				throw;
+			}
+
+			return table;
+		}
+#if NETSTANDARD2_1 || NET5_0_OR_GREATER || NETCOREAPP2_0_OR_GREATER
+		private static async Task<System.Data.DataSet> ReadDataSetAsync( System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+
+			var document = await System.Xml.Linq.XDocument.LoadAsync(
+				file,
+				System.Xml.Linq.LoadOptions.None,
+				System.Threading.CancellationToken.None
+			).ConfigureAwait( false );
+
+			var output = new System.Data.DataSet();
+			using ( var reader = document.CreateReader() ) {
+				output.ReadXml( reader );
+			}
+
+			return output;
+		}
+#elif NET45_OR_GREATER || NETSTANDARD || NET5_0_OR_GREATER || NETCOREAPP
+		private static async Task<System.Data.DataSet> ReadDataSetAsync( System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+
+			/*
+			 * XDocument.LoadAsync is not part of the .NET Framework reference
+			 * assemblies, but StreamReader.ReadToEndAsync is available.
+			 */
+			var xml = await file.ReadToEndAsync().ConfigureAwait( false );
+
+			var output = new System.Data.DataSet();
+			using ( var reader = new System.IO.StringReader( xml ) ) {
+				output.ReadXml( reader );
+			}
+
+			return output;
+		}
+#else
+		private static Task<System.Data.DataSet> ReadDataSetAsync( System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+
+			return Task.Run(
+				() => {
+					var output = new System.Data.DataSet();
+					output.ReadXml(
+						file
+					);
+					return output;
+				}
+			);
+		}
+#endif
 		#endregion methods
 
 	}

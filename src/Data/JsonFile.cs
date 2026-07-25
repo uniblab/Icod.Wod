@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
 
@@ -69,6 +70,11 @@ namespace Icod.Wod.Data {
 			System.Data.DataTable table;
 			try {
 				var set = Newtonsoft.Json.JsonConvert.DeserializeObject<System.Data.DataSet>( file.ReadToEnd() );
+				if ( null == set ) {
+					throw new Newtonsoft.Json.JsonSerializationException( "The JSON document could not be converted to a DataSet." );
+				} else if ( ( null == set.Tables ) || ( set.Tables.Count < 1 ) ) {
+					throw new Newtonsoft.Json.JsonSerializationException( "The JSON document did not contain a DataTable." );
+				}
 				table = set.Tables[ 0 ];
 				AddFileColumns( table, filePathName );
 			} catch ( System.Exception e ) {
@@ -84,6 +90,64 @@ namespace Icod.Wod.Data {
 				}
 				throw;
 			}
+			return table;
+		}
+		protected sealed override async Task<System.Data.DataTable> ReadFileAsync( System.String filePathName, System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( System.String.IsNullOrEmpty( filePathName ) ) {
+				throw new System.ArgumentNullException( nameof( filePathName ) );
+			}
+
+			System.Data.DataTable table;
+			try {
+				using ( var jsonReader = new Newtonsoft.Json.JsonTextReader( file ) {
+					// The caller owns the StreamReader.
+					CloseInput = false
+				} ) {
+					var jsonObject = await Newtonsoft.Json.Linq.JObject.LoadAsync(
+						jsonReader,
+						System.Threading.CancellationToken.None
+					).ConfigureAwait( false );
+
+					var set = jsonObject.ToObject<System.Data.DataSet>();
+					if ( null == set ) {
+						throw new Newtonsoft.Json.JsonSerializationException( "The JSON document could not be converted to a DataSet." );
+					} else if ( ( null == set.Tables ) || ( set.Tables.Count < 1 ) ) {
+						throw new Newtonsoft.Json.JsonSerializationException( "The JSON document did not contain a DataTable." );
+					}
+
+					table = set.Tables[ 0 ];
+				}
+
+				AddFileColumns(
+					table,
+					filePathName
+				);
+			} catch ( System.Exception e ) {
+				if ( !e.Data.Contains( "%wod:FilePathName%" ) ) {
+					e.Data.Add(
+						"%wod:FilePathName%",
+						filePathName
+					);
+				} else {
+					e.Data[ "%wod:FilePathName%" ] = filePathName;
+				}
+
+				var fileName = System.IO.Path.GetFileName(
+					filePathName
+				);
+				if ( !e.Data.Contains( "%wod:FileName%" ) ) {
+					e.Data.Add(
+						"%wod:FileName%",
+						fileName
+					);
+				} else {
+					e.Data[ "%wod:FileName%" ] = fileName;
+				}
+
+				throw;
+			}
+
 			return table;
 		}
 		#endregion methods

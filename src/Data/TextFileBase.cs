@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
 
@@ -194,6 +195,37 @@ namespace Icod.Wod.Data {
 			}
 			return table;
 		}
+		protected sealed override async Task<System.Data.DataTable> ReadFileAsync( System.String filePathName, System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( System.String.IsNullOrEmpty( filePathName ) ) {
+				throw new System.ArgumentNullException( nameof( filePathName ) );
+			}
+
+			var table = new System.Data.DataTable();
+			try {
+				await this.BuildTableAsync( file, table ).ConfigureAwait( false );
+				if ( !file.EndOfStream ) {
+					await this.ReadPreambleAsync( file ).ConfigureAwait( false );
+					while ( !file.EndOfStream ) {
+						_ = await this.ReadRecordAsync( table, file ).ConfigureAwait( false );
+					}
+				}
+				AddFileColumns( table, filePathName );
+			} catch ( System.Exception e ) {
+				if ( !e.Data.Contains( "%wod:FilePathName%" ) ) {
+					e.Data.Add( "%wod:FilePathName%", filePathName );
+				} else {
+					e.Data[ "%wod:FilePathName%" ] = filePathName;
+				}
+				if ( !e.Data.Contains( "%wod:FileName%" ) ) {
+					e.Data.Add( "%wod:FileName%", System.IO.Path.GetFileName( filePathName ) );
+				} else {
+					e.Data[ "%wod:FileName%" ] = System.IO.Path.GetFileName( filePathName );
+				}
+				throw;
+			}
+			return table;
+		}
 		private void BuildTable( System.IO.StreamReader file, System.Data.DataTable table ) {
 #if DEBUG
 			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
@@ -204,6 +236,65 @@ namespace Icod.Wod.Data {
 				table.Columns.Add( column );
 			}
 		}
+		private async Task BuildTableAsync( System.IO.StreamReader file, System.Data.DataTable table ) {
+#if DEBUG
+			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+
+			foreach ( var column in await this.BuildColumnsAsync( file ).ConfigureAwait( false ) ) {
+				table.Columns.Add( column );
+			}
+		}
+		protected abstract System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file );
+		protected abstract Task<System.Collections.Generic.IEnumerable<System.Data.DataColumn>> BuildColumnsAsync( System.IO.StreamReader file );
+		private void ReadPreamble( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			var bs = file.BaseStream;
+			if ( ( bs is null ) || !bs.CanRead ) {
+				throw new System.InvalidOperationException();
+			}
+			var skip = this.Skip;
+			var s = 0;
+			while ( !file.EndOfStream && ( s < skip ) ) {
+				_ = this.ReadRecord( file ).ToArray();
+				s++;
+			}
+		}
+		private async Task ReadPreambleAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			var bs = file.BaseStream;
+			if ( ( bs is null ) || !bs.CanRead ) {
+				throw new System.InvalidOperationException();
+			}
+			var skip = this.Skip;
+			var s = 0;
+			while ( !file.EndOfStream && ( s < skip ) ) {
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+				await foreach (
+					var value in this.ReadRecordAsync( file ).ConfigureAwait( false )
+				) {
+					_ = value;
+				}
+#else
+				_ = await this.ReadRecordAsync( file ).ConfigureAwait( false );
+#endif
+				s++;
+			}
+		}
+
+		protected abstract System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file );
+		protected abstract Task<System.Data.DataRow> ReadRecordAsync( System.Data.DataTable table, System.IO.StreamReader file );
+		protected abstract System.Collections.Generic.IEnumerable<System.String> ReadRecord( System.IO.StreamReader file );
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+		protected abstract System.Collections.Generic.IAsyncEnumerable<System.String> ReadRecordAsync( System.IO.StreamReader file );
+#else
+		protected abstract Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync( System.IO.StreamReader file );
+#endif
 
 		protected sealed override void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows ) {
 #if DEBUG
@@ -250,25 +341,6 @@ namespace Icod.Wod.Data {
 			writer.Write( this.GetRow( formatMap, columns, row ) );
 			this.EolWriter( writer );
 		}
-
-		private void ReadPreamble( System.IO.StreamReader file ) {
-#if DEBUG
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-#endif
-			var bs = file.BaseStream;
-			if ( ( bs is null ) || !bs.CanRead ) {
-				throw new System.InvalidOperationException();
-			}
-			var skip = this.Skip;
-			var s = 0;
-			while ( !file.EndOfStream && ( s < skip ) ) {
-				this.ReadRecord( file );
-				s++;
-			}
-		}
-		protected abstract System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file );
-		protected abstract System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file );
-		protected abstract System.Collections.Generic.IEnumerable<System.String> ReadRecord( System.IO.StreamReader file );
 		#endregion methods
 
 	}

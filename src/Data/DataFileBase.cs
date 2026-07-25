@@ -9,11 +9,13 @@ namespace Icod.Wod.Data {
 	[System.Xml.Serialization.XmlInclude( typeof( XmlFile ) )]
 	[System.Xml.Serialization.XmlInclude( typeof( ScalarFile ) )]
 	public abstract class DataFileBase : Icod.Wod.File.FileBase, ITableDestination, ITableSource {
+
 		#region fields
 		protected const System.Char SpaceChar = ' ';
 		private ColumnBase[] myColumns;
 		private System.Boolean myAppend;
 		#endregion fields
+
 
 		#region .ctor
 		protected DataFileBase() : base() {
@@ -21,6 +23,7 @@ namespace Icod.Wod.Data {
 			myAppend = false;
 		}
 		#endregion .ctor
+
 
 		#region properties
 		[System.Xml.Serialization.XmlArray( "columns", IsNullable = false, Namespace = "http://Icod.Wod" )]
@@ -47,8 +50,8 @@ namespace Icod.Wod.Data {
 		}
 		#endregion properties
 
-		#region methods
 
+		#region methods
 		#region Writer Operations
 
 		public virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
@@ -128,15 +131,32 @@ namespace Icod.Wod.Data {
 			if ( Icod.Wod.File.FileType.Directory == file.FileType ) {
 				throw new System.InvalidOperationException();
 			}
-			return new System.IO.StreamReader( this.GetFileHandler( this.WorkOrder ).OpenReader( file.File ), this.GetEncoding(), true, this.BufferLength );
+			return new System.IO.StreamReader(
+				this.GetFileHandler( this.WorkOrder ).OpenReader( file.File ),
+				this.GetEncoding(),
+				true,
+				this.BufferLength
+			);
+		}
+		protected async Task<System.IO.StreamReader> OpenReaderAsync( Icod.Wod.File.FileEntry file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( Icod.Wod.File.FileType.Directory == file.FileType ) {
+				throw new System.InvalidOperationException();
+			}
+			var handler = this.GetFileHandler( this.WorkOrder );
+			return new System.IO.StreamReader(
+				await handler.OpenReaderAsync( file.File ),
+				this.GetEncoding(),
+				true,
+				this.BufferLength
+			);
 		}
 
 		protected abstract System.Data.DataTable ReadFile( System.String filePathName, System.IO.StreamReader file );
-
+		protected abstract Task<System.Data.DataTable> ReadFileAsync( System.String filePathName, System.IO.StreamReader file );
 		#endregion Helper Methods
 
 		#region Reader Interfaces
-
 		// Synchronous implementation of the new interface pattern
 		public System.Collections.Generic.IEnumerable<System.Data.DataTable> ReadTables( Icod.Wod.WorkOrder workOrder ) {
 			this.WorkOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
@@ -161,10 +181,9 @@ namespace Icod.Wod.Data {
 				return (System.Collections.Generic.IEnumerable<System.Data.DataTable>)tablesList;
 			} );
 		}
-
 		#endregion Reader Interfaces
-
 		#endregion methods
+
 
 		#region static methods
 		protected static void AddFileColumns( System.Data.DataTable table, System.String filePathName ) {
@@ -186,5 +205,7 @@ namespace Icod.Wod.Data {
 			table.TableName = fileName;
 		}
 		#endregion static methods
+
 	}
+
 }
