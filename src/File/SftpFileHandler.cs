@@ -754,7 +754,11 @@ namespace Icod.Wod.File {
 			).Uri.ToString();
 		}
 
+#if NET8_0_OR_GREATER
+		private static Renci.SshNet.Sftp.ISftpFile[] GetRemoteList(
+#else
 		private static System.Collections.Generic.IEnumerable<Renci.SshNet.Sftp.ISftpFile> GetRemoteList(
+#endif
 			Renci.SshNet.SftpClient client,
 			System.String filePathName,
 			System.String regexPattern
@@ -779,7 +783,6 @@ namespace Icod.Wod.File {
 					)
 			).ToArray();
 		}
-
 		private static async Task<System.Collections.Generic.IEnumerable<Renci.SshNet.Sftp.ISftpFile>> GetRemoteListAsync(
 			Renci.SshNet.SftpClient client,
 			System.String filePathName,

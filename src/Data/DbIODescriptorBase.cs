@@ -378,8 +378,8 @@ namespace Icod.Wod.Data {
 		protected System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.Data.DataColumn, DbParameter>> BuildSourceToParameter( System.Data.DataTable source ) {
 #if DEBUG
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
-			var parameters = this.Parameters ?? System.Array.Empty<DbParameter>();
 #endif
+			var parameters = this.Parameters ?? System.Array.Empty<DbParameter>();
 			if ( 0 == parameters.Length ) {
 				return null;
 			}

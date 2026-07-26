@@ -1,6 +1,5 @@
 // Copyright (C) 2026  Timothy J. Bruce
 
-using Org.BouncyCastle.Tls;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,211 +9,745 @@ namespace Icod.Wod {
 	[System.Xml.Serialization.XmlType( IncludeInSchema = false )]
 	public static class FileHelper {
 
+		#region nested types
+		private enum QuotedTextState {
+			PlainText = 0,
+			QuotedText = 1,
+			AfterQuote = 2
+		}
+		#endregion nested types
+
+
 		#region fields
 		public const System.Int32 EOF = -1;
 		#endregion fields
 
 
 		#region methods
+		#region Path Methods
+
 		public static System.String PathCombine( System.String path, System.Char pathSeparator, params System.String[] names ) {
-			path = path.TrimToNull();
-			if ( null == names ) {
-				throw new System.ArgumentNullException( nameof( names ) );
-			} else if ( 0 == names.Length ) {
+			path = path.TrimToNull() ?? throw new System.ArgumentNullException( nameof( path ) );
+			names = names ?? throw new System.ArgumentNullException( nameof( names ) );
+			names = names.Select(
+				x => x.TrimToNull()
+			).ToArray();
+			if ( 0 == names.Length ) {
 				throw new System.ArgumentException( "No names provided.", nameof( names ) );
-			} else if ( System.String.IsNullOrEmpty( path ) ) {
-				throw new System.ArgumentNullException( nameof( path ), "No path provided." );
 			} else if ( names.Any(
 				x => ( null == x )
 			) ) {
 				throw new System.ArgumentNullException( nameof( names ), "One or more names are null." );
 			}
 			var sep = new System.String( pathSeparator, 1 );
+#if NETCOREAPP2_1_OR_GREATER || NET5_0_OR_GREATER
+			var sepChar = sep.AsSpan();
+#endif
 			while ( path.EndsWith( sep ) ) {
 				path = path.Substring( 0, path.Length - 1 );
 			}
 			foreach ( var name in names ) {
-				System.Int32 i = 0;
-				while ( ( ++i < name.Length ) && pathSeparator.Equals( name[ i ] ) ) {
-					i++;
-				}
+				System.Int32 i = -1;
+				while ( ( ++i < name.Length ) && pathSeparator.Equals( name[ i ] ) );
 				if ( name.Length <= i ) {
 					continue;
 				} else if ( 0 == i ) {
-					path += sep + name;
+					path = System.String.Concat( path, sep, name );
 				} else {
-					path += sep + name.Substring( i );
+#if NETCOREAPP2_1_OR_GREATER || NET5_0_OR_GREATER
+					path = System.String.Concat( path.AsSpan(), sepChar, name.AsSpan( i ) );
+#else
+					path += System.String.Concat( sep, name.Substring( i ) );
+#endif
 				}
 			}
 			return path;
 		}
 
-		public static System.String ReadLine( this System.IO.TextReader file, System.String recordSeparator, System.Char quoteChar ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
-				throw new System.ArgumentNullException( nameof( recordSeparator ) );
-			} else if ( ( 1 == recordSeparator.Length ) && recordSeparator.Equals( quoteChar.ToString() ) ) {
-				throw new System.InvalidOperationException( "Quote character and record separator cannot be the same." );
-			} else if ( EOF == file.Peek() ) {
-				return null;
-			}
+#endregion Path Methods
 
+
+		#region Line Methods
+		public static System.String ReadLine(
+			this System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Char quoteChar
+		) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			ValidateRecordSeparator( recordSeparator, quoteChar );
+
+			return ReadLineCore(
+				file,
+				recordSeparator,
+				quoteChar
+			);
+		}
+
+		public static System.String ReadLine(
+			this System.IO.TextReader file,
+			System.String recordSeparator
+		) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			ValidateRecordSeparator( recordSeparator );
+
+			return ReadLineCore(
+				file,
+				recordSeparator,
+				null
+			);
+		}
+
+		public static Task<System.String> ReadLineAsync(
+			this System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Char quoteChar
+		) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			ValidateRecordSeparator( recordSeparator, quoteChar );
+
+			return ReadLineCoreAsync(
+				file,
+				recordSeparator,
+				quoteChar
+			);
+		}
+
+		public static Task<System.String> ReadLineAsync(
+			this System.IO.TextReader file,
+			System.String recordSeparator
+		) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			ValidateRecordSeparator( recordSeparator );
+
+			return ReadLineCoreAsync(
+				file,
+				recordSeparator,
+				null
+			);
+		}
+
+		private static System.String ReadLineCore(
+			System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Nullable<System.Char> quoteChar
+		) {
 			var output = new System.Text.StringBuilder();
-			var leLen = recordSeparator.Length;
-			var lenStop = leLen - 1;
-			System.Int32 i = 0;
-			System.Char c;
-			System.Boolean isPlaintext = true;
-			System.Int32 p = file.Read();
-			while ( EOF != p ) {
-				c = System.Convert.ToChar( p );
-				output = output.Append( c );
-				if ( isPlaintext ) {
-					if ( quoteChar.Equals( c ) ) {
-						isPlaintext = false;
-					} else if ( ( leLen <= output.Length ) && ( recordSeparator[ i ].Equals( output[ ( output.Length - leLen ) - i ] ) ) ) {
-						if ( lenStop <= ++i ) {
-							_ = output.Remove( output.Length - leLen, leLen );
-							break;
-						}
-					} else {
-						i = 0;
+			var separatorCandidate = new System.Text.StringBuilder(
+				recordSeparator.Length
+			);
+			var state = QuotedTextState.PlainText;
+			var hasRead = false;
+
+			while ( true ) {
+				var value = file.Read();
+				if ( EOF == value ) {
+					output.Append(
+						separatorCandidate
+					);
+					return hasRead
+						? output.ToString()
+						: null
+					;
+				}
+
+				hasRead = true;
+				var character = System.Convert.ToChar(
+					value
+				);
+
+				if ( !quoteChar.HasValue ) {
+					if (
+						ConsumeSeparatorCharacter(
+							output,
+							separatorCandidate,
+							recordSeparator,
+							character
+						)
+					) {
+						return output.ToString();
 					}
-				} else {
-					if ( quoteChar.Equals( c ) ) {
-						p = file.Peek();
-						if ( EOF == p ) {
-							throw new System.IO.EndOfStreamException();
+					continue;
+				}
+
+				switch ( state ) {
+					case QuotedTextState.PlainText:
+						if ( quoteChar.Value.Equals( character ) ) {
+							output.Append(
+								separatorCandidate
+							);
+							separatorCandidate.Clear();
+							output.Append(
+								character
+							);
+							state = QuotedTextState.QuotedText;
+						} else if (
+							ConsumeSeparatorCharacter(
+								output,
+								separatorCandidate,
+								recordSeparator,
+								character
+							)
+						) {
+							return output.ToString();
 						}
-						c = System.Convert.ToChar( p );
-						if ( quoteChar.Equals( c ) ) {
-							_ = file.Read();
-							output = output.Append( c );
+						break;
+
+					case QuotedTextState.QuotedText:
+						output.Append(
+							character
+						);
+						if ( quoteChar.Value.Equals( character ) ) {
+							state = QuotedTextState.AfterQuote;
+						}
+						break;
+
+					case QuotedTextState.AfterQuote:
+						if ( quoteChar.Value.Equals( character ) ) {
+							output.Append(
+								character
+							);
+							state = QuotedTextState.QuotedText;
 						} else {
-							i = 0;
-							isPlaintext = true;
+							state = QuotedTextState.PlainText;
+							if (
+								ConsumeSeparatorCharacter(
+									output,
+									separatorCandidate,
+									recordSeparator,
+									character
+								)
+							) {
+								return output.ToString();
+							}
 						}
+						break;
+
+					default:
+						throw new System.InvalidOperationException();
+				}
+			}
+		}
+
+		private static async Task<System.String> ReadLineCoreAsync(
+			System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Nullable<System.Char> quoteChar
+		) {
+			var output = new System.Text.StringBuilder();
+			var separatorCandidate = new System.Text.StringBuilder(
+				recordSeparator.Length
+			);
+			var buffer = new System.Char[ 1 ];
+			var state = QuotedTextState.PlainText;
+			var hasRead = false;
+
+			while ( true ) {
+				var value = await ReadCharacterAsync(
+					file,
+					buffer
+				).ConfigureAwait( false );
+				if ( EOF == value ) {
+					output.Append(
+						separatorCandidate
+					);
+					return hasRead
+						? output.ToString()
+						: null
+					;
+				}
+
+				hasRead = true;
+				var character = System.Convert.ToChar(
+					value
+				);
+
+				if ( !quoteChar.HasValue ) {
+					if (
+						ConsumeSeparatorCharacter(
+							output,
+							separatorCandidate,
+							recordSeparator,
+							character
+						)
+					) {
+						return output.ToString();
 					}
+					continue;
 				}
-				p = file.Read();
-			}
 
-			return output.ToString();
+				switch ( state ) {
+					case QuotedTextState.PlainText:
+						if ( quoteChar.Value.Equals( character ) ) {
+							output.Append(
+								separatorCandidate
+							);
+							separatorCandidate.Clear();
+							output.Append(
+								character
+							);
+							state = QuotedTextState.QuotedText;
+						} else if (
+							ConsumeSeparatorCharacter(
+								output,
+								separatorCandidate,
+								recordSeparator,
+								character
+							)
+						) {
+							return output.ToString();
+						}
+						break;
+
+					case QuotedTextState.QuotedText:
+						output.Append(
+							character
+						);
+						if ( quoteChar.Value.Equals( character ) ) {
+							state = QuotedTextState.AfterQuote;
+						}
+						break;
+
+					case QuotedTextState.AfterQuote:
+						if ( quoteChar.Value.Equals( character ) ) {
+							output.Append(
+								character
+							);
+							state = QuotedTextState.QuotedText;
+						} else {
+							state = QuotedTextState.PlainText;
+							if (
+								ConsumeSeparatorCharacter(
+									output,
+									separatorCandidate,
+									recordSeparator,
+									character
+								)
+							) {
+								return output.ToString();
+							}
+						}
+						break;
+
+					default:
+						throw new System.InvalidOperationException();
+				}
+			}
 		}
-		public static System.String ReadLine( this System.IO.TextReader file, System.String recordSeparator ) {
+		#endregion Line Methods
+
+
+		#region Record Methods
+		public static System.Collections.Generic.IEnumerable<System.String> ReadRecord(
+			this System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Char quoteChar,
+			System.Char fieldSeparator
+		) {
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
-				throw new System.ArgumentNullException( nameof( recordSeparator ) );
-			} else if ( EOF == file.Peek() ) {
-				return null;
-			}
+			ValidateRecordSeparator(
+				recordSeparator,
+				quoteChar
+			);
 
-			var rs = recordSeparator.ToCharArray();
-			System.Int32 i = 0;
-			var maxI = rs.Length;
-			var line = new System.Text.StringBuilder();
-			System.Int32 j = 0;
-			System.Int32 c;
-			System.Boolean isNull = true;
-			do {
-				c = file.Read();
-				if ( -1 == c ) {
-					maxI = 0;
-					break;
-				}
-				isNull = false;
-				_ = line.Append( System.Convert.ToChar( c ) );
-				if ( line[ j ].Equals( rs[ i ] ) ) {
-					i++;
-				} else {
-					i = 0;
-				}
-				if ( i == maxI ) {
-					break;
-				}
-				j++;
-			} while ( true );
-			_ = line.Remove( line.Length - maxI, maxI );
-			return isNull ? null : line.ToString();
-		}
-
-
-		public static System.Collections.Generic.IEnumerable<System.String> ReadRecord( this System.IO.TextReader file, System.String recordSeparator, System.Char quoteChar, System.Char fieldSeparator ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
-				throw new System.InvalidOperationException();
-			}
-
-			var line = file.ReadLine( recordSeparator, quoteChar );
-			if ( line is null ) {
+			var line = file.ReadLine(
+				recordSeparator,
+				quoteChar
+			);
+			if ( null == line ) {
 				yield break;
 			}
+
 			using ( var reader = new System.IO.StringReader( line ) ) {
-				System.Int32 i;
-				System.Char c;
-				System.String column;
-				var qc = quoteChar;
-				do {
-					i = reader.Peek();
-					if ( -1 == i ) {
+				while ( true ) {
+					var value = reader.Peek();
+					if ( EOF == value ) {
+						yield break;
+					}
+
+					var character = System.Convert.ToChar(
+						value
+					);
+					System.String column;
+					if ( quoteChar.Equals( character ) ) {
+						_ = reader.Read();
+						column = reader.ReadColumn(
+							quoteChar,
+							true
+						);
+					} else {
+						column = reader.ReadColumn(
+							fieldSeparator,
+							false
+						);
+					}
+
+					yield return column;
+				}
+			}
+		}
+
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+		public static async System.Collections.Generic.IAsyncEnumerable<System.String> ReadRecordAsync(
+			this System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Char quoteChar,
+			System.Char fieldSeparator
+		) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			ValidateRecordSeparator(
+				recordSeparator,
+				quoteChar
+			);
+
+			var line = await file.ReadLineAsync(
+				recordSeparator,
+				quoteChar
+			).ConfigureAwait( false );
+			if ( null == line ) {
+				yield break;
+			}
+
+			using ( var reader = new System.IO.StringReader( line ) ) {
+				while ( true ) {
+					var value = reader.Peek();
+					if ( EOF == value ) {
+						yield break;
+					}
+
+					var character = System.Convert.ToChar(
+						value
+					);
+					System.String column;
+					if ( quoteChar.Equals( character ) ) {
+						_ = reader.Read();
+						column = await reader.ReadColumnAsync(
+							quoteChar,
+							true
+						).ConfigureAwait( false );
+					} else {
+						column = await reader.ReadColumnAsync(
+							fieldSeparator,
+							false
+						).ConfigureAwait( false );
+					}
+
+					yield return column;
+				}
+			}
+		}
+#else
+		public static async Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync(
+			this System.IO.TextReader file,
+			System.String recordSeparator,
+			System.Char quoteChar,
+			System.Char fieldSeparator
+		) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			ValidateRecordSeparator(
+				recordSeparator,
+				quoteChar
+			);
+
+			var output = new System.Collections.Generic.List<System.String>();
+			var line = await file.ReadLineAsync(
+				recordSeparator,
+				quoteChar
+			).ConfigureAwait( false );
+			if ( null == line ) {
+				return output;
+			}
+
+			using ( var reader = new System.IO.StringReader( line ) ) {
+				while ( true ) {
+					var value = reader.Peek();
+					if ( EOF == value ) {
 						break;
 					}
-					c = System.Convert.ToChar( i );
-					if ( qc.Equals( c ) ) {
+
+					var character = System.Convert.ToChar(
+						value
+					);
+					System.String column;
+					if ( quoteChar.Equals( character ) ) {
 						_ = reader.Read();
-						column = ReadColumn( reader, quoteChar, true );
-						yield return column;
+						column = await reader.ReadColumnAsync(
+							quoteChar,
+							true
+						).ConfigureAwait( false );
 					} else {
-						column = ReadColumn( reader, fieldSeparator, false );
-						yield return column;
+						column = await reader.ReadColumnAsync(
+							fieldSeparator,
+							false
+						).ConfigureAwait( false );
 					}
-				} while ( true );
+
+					output.Add(
+						column
+					);
+				}
 			}
+
+			return output;
 		}
-		public static System.String ReadColumn( this System.IO.TextReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
-#if DEBUG
-			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
 #endif
-			var sb = new System.Text.StringBuilder( 128 );
-			System.Nullable<System.Char> ch;
-			var reading = true;
-			do {
-				ch = ReadChar( reader, @break, readNextOnBreak );
-				if ( ch.HasValue ) {
-					sb = sb.Append( ch.Value );
+#endregion Record Methods
+
+
+		#region Column Methods
+		public static System.String ReadColumn(
+			this System.IO.TextReader reader,
+			System.Char @break,
+			System.Boolean readNextOnBreak
+		) {
+			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
+
+			var output = new System.Text.StringBuilder(
+				128
+			);
+			while ( true ) {
+				var character = reader.ReadChar(
+					@break,
+					readNextOnBreak
+				);
+				if ( character.HasValue ) {
+					_ = output.Append(
+						character.Value
+					);
 				} else {
-					reading = false;
 					break;
 				}
-			} while ( reading );
-			return sb.ToString().TrimToNull();
+			}
+
+			return output.ToString().TrimToNull();
 		}
 
-		public static System.Nullable<System.Char> ReadChar( this System.IO.TextReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
-#if DEBUG
+		public static async Task<System.String> ReadColumnAsync(
+			this System.IO.TextReader reader,
+			System.Char @break,
+			System.Boolean readNextOnBreak
+		) {
 			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
-#endif
 
-			var p = reader.Peek();
-			if ( -1 == p ) {
-				return null;
-			}
-			var c = System.Convert.ToChar( reader.Read() );
-			if ( @break.Equals( c ) ) {
-				if ( readNextOnBreak ) {
-					p = reader.Peek();
-					if ( -1 == p ) {
-						return null;
-					} else if ( @break.Equals( System.Convert.ToChar( p ) ) ) {
-						return System.Convert.ToChar( reader.Read() );
-					} else {
-						_ = reader.Read();
-					}
+			var output = new System.Text.StringBuilder(
+				128
+			);
+			var buffer = new System.Char[ 1 ];
+			while ( true ) {
+				var character = await ReadCharAsyncCore(
+					reader,
+					@break,
+					readNextOnBreak,
+					buffer
+				).ConfigureAwait( false );
+				if ( character.HasValue ) {
+					_ = output.Append(
+						character.Value
+					);
+				} else {
+					break;
 				}
+			}
+
+			return output.ToString().TrimToNull();
+		}
+		#endregion Column Methods
+
+
+		#region Character Methods
+		public static System.Nullable<System.Char> ReadChar( 
+			this System.IO.TextReader reader, 
+			System.Char @break, 
+			System.Boolean readNextOnBreak
+		) {
+			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
+
+			var value = reader.Read();
+			if ( EOF == value ) {
 				return null;
 			}
-			return c;
+
+			var character = System.Convert.ToChar(
+				value
+			);
+			if ( !@break.Equals( character ) ) {
+				return character;
+			}
+
+			if ( !readNextOnBreak ) {
+				return null;
+			}
+
+			value = reader.Read();
+			if ( EOF == value ) {
+				return null;
+			}
+
+			character = System.Convert.ToChar(
+				value
+			);
+			return @break.Equals( character )
+				? character
+				: (System.Nullable<System.Char>)null
+			;
 		}
+
+		public static Task<System.Nullable<System.Char>> ReadCharAsync(
+			this System.IO.TextReader reader,
+			System.Char @break,
+			System.Boolean readNextOnBreak
+		) {
+			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
+
+			return ReadCharAsyncCore(
+				reader,
+				@break,
+				readNextOnBreak,
+				new System.Char[ 1 ]
+			);
+		}
+
+		private static async Task<System.Nullable<System.Char>> ReadCharAsyncCore(
+			System.IO.TextReader reader,
+			System.Char @break,
+			System.Boolean readNextOnBreak,
+			System.Char[] buffer
+		) {
+			var value = await ReadCharacterAsync(
+				reader,
+				buffer
+			).ConfigureAwait( false );
+			if ( EOF == value ) {
+				return null;
+			}
+
+			var character = System.Convert.ToChar(
+				value
+			);
+			if ( !@break.Equals( character ) ) {
+				return character;
+			}
+
+			if ( !readNextOnBreak ) {
+				return null;
+			}
+
+			value = await ReadCharacterAsync(
+				reader,
+				buffer
+			).ConfigureAwait( false );
+			if ( EOF == value ) {
+				return null;
+			}
+
+			character = System.Convert.ToChar(
+				value
+			);
+			return @break.Equals( character )
+				? character
+				: (System.Nullable<System.Char>)null
+			;
+		}
+
+		private static async Task<System.Int32> ReadCharacterAsync(
+			System.IO.TextReader reader,
+			System.Char[] buffer
+		) {
+			var read = await reader.ReadAsync(
+				buffer,
+				0,
+				1
+			).ConfigureAwait( false );
+
+			return 0 == read
+				? EOF
+				: System.Convert.ToInt32( buffer[ 0 ] )
+			;
+		}
+		#endregion Character Methods
+
+
+		#region Separator Methods
+		private static System.Boolean ConsumeSeparatorCharacter(
+			System.Text.StringBuilder output,
+			System.Text.StringBuilder separatorCandidate,
+			System.String recordSeparator,
+			System.Char character
+		) {
+			separatorCandidate.Append(
+				character
+			);
+
+			while (
+				( 0 < separatorCandidate.Length )
+				&& !IsSeparatorPrefix(
+					separatorCandidate,
+					recordSeparator
+				)
+			) {
+				output.Append(
+					separatorCandidate[ 0 ]
+				);
+				separatorCandidate.Remove(
+					0,
+					1
+				);
+			}
+
+			if ( separatorCandidate.Length == recordSeparator.Length ) {
+				separatorCandidate.Clear();
+				return true;
+			}
+
+			return false;
+		}
+
+		private static System.Boolean IsSeparatorPrefix( 
+			System.Text.StringBuilder separatorCandidate, 
+			System.String recordSeparator 
+		) {
+			if ( recordSeparator.Length < separatorCandidate.Length ) {
+				return false;
+			}
+
+			for (
+				var index = 0;
+				index < separatorCandidate.Length;
+				index++
+			) {
+				if (
+					!separatorCandidate[ index ].Equals(
+						recordSeparator[ index ]
+					)
+				) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		private static void ValidateRecordSeparator( System.String recordSeparator, System.Char quoteChar ) {
+			ValidateRecordSeparator(
+				recordSeparator
+			);
+
+			if (
+				( 1 == recordSeparator.Length )
+				&& recordSeparator[ 0 ].Equals( quoteChar )
+			) {
+				throw new System.InvalidOperationException(
+					"Quote character and record separator cannot be the same."
+				);
+			}
+		}
+		private static void ValidateRecordSeparator( System.String recordSeparator ) {
+			if ( System.String.IsNullOrEmpty( recordSeparator ) ) {
+				throw new System.ArgumentNullException(
+					nameof( recordSeparator )
+				);
+			}
+		}
+		#endregion Separator Methods
 #endregion methods
 
 	}
