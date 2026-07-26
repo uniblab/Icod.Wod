@@ -3,6 +3,7 @@
 using Org.BouncyCastle.Tls;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod {
 
@@ -10,8 +11,7 @@ namespace Icod.Wod {
 	public static class FileHelper {
 
 		#region fields
-		public const System.Int32 EOL = -1;
-		public const System.Int32 EOF = EOL;
+		public const System.Int32 EOF = -1;
 		#endregion fields
 
 
@@ -66,7 +66,7 @@ namespace Icod.Wod {
 			System.Char c;
 			System.Boolean isPlaintext = true;
 			System.Int32 p = file.Read();
-			while ( EOL != p ) {
+			while ( EOF != p ) {
 				c = System.Convert.ToChar( p );
 				output = output.Append( c );
 				if ( isPlaintext ) {
@@ -83,7 +83,7 @@ namespace Icod.Wod {
 				} else {
 					if ( quoteChar.Equals( c ) ) {
 						p = file.Peek();
-						if ( EOL == p ) {
+						if ( EOF == p ) {
 							throw new System.IO.EndOfStreamException();
 						}
 						c = System.Convert.ToChar( p );
@@ -215,7 +215,7 @@ namespace Icod.Wod {
 			}
 			return c;
 		}
-		#endregion methods
+#endregion methods
 
 	}
 

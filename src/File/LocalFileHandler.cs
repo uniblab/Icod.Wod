@@ -115,7 +115,7 @@ namespace Icod.Wod.File {
 			}
 
 			return System.Threading.Tasks.Task.Run(
-				() => System.IO.File.Delete( filePathName )
+				() => this.DeleteFile( filePathName )
 			);
 		}
 
@@ -259,7 +259,6 @@ namespace Icod.Wod.File {
 
 
 		#region Directory Operations
-
 		public sealed override void MkDir() {
 			_ = System.IO.Directory.CreateDirectory(
 				this.GetDirectoryPathName()
@@ -272,27 +271,20 @@ namespace Icod.Wod.File {
 			);
 		}
 
-		public sealed override void RmDir(
-			System.Boolean recurse
-		) {
+		public sealed override void RmDir( System.Boolean recurse ) {
 			System.IO.Directory.Delete(
 				this.GetDirectoryPathName(),
 				recurse
 			);
 		}
 
-		public sealed override System.Threading.Tasks.Task RmDirAsync(
-			System.Boolean recurse
-		) {
+		public sealed override System.Threading.Tasks.Task RmDirAsync( System.Boolean recurse ) {
 			return System.Threading.Tasks.Task.Run(
 				() => this.RmDir( recurse )
 			);
 		}
 
-		public sealed override void RmDir(
-			System.String filePathName,
-			System.Boolean recurse
-		) {
+		public sealed override void RmDir( System.String filePathName, System.Boolean recurse ) {
 			if ( System.String.IsNullOrEmpty( filePathName ) ) {
 				throw new System.ArgumentNullException( nameof( filePathName ) );
 			}
@@ -303,10 +295,7 @@ namespace Icod.Wod.File {
 			);
 		}
 
-		public sealed override System.Threading.Tasks.Task RmDirAsync(
-			System.String filePathName,
-			System.Boolean recurse
-		) {
+		public sealed override System.Threading.Tasks.Task RmDirAsync( System.String filePathName, System.Boolean recurse ) {
 			if ( System.String.IsNullOrEmpty( filePathName ) ) {
 				throw new System.ArgumentNullException( nameof( filePathName ) );
 			}
@@ -329,7 +318,6 @@ namespace Icod.Wod.File {
 				)
 			;
 		}
-
 		#endregion Directory Operations
 
 

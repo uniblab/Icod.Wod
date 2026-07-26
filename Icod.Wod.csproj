@@ -35,7 +35,6 @@
 		<Version>4.0.0.0</Version>
 		<FileVersion>4.0.0.0</FileVersion>
 		<InformationalVersion>4.0.0.0</InformationalVersion>
-		<NoWarn>$(NoWarn);SYSLIB1002</NoWarn>
 	</PropertyGroup>
 	<PropertyGroup>
 		<RootNamespace>Icod.Wod</RootNamespace>
@@ -60,9 +59,6 @@
 		<OutputPath>bin\$(Configuration)\</OutputPath>
 		<DocumentationFile>$(OutDir)\$(Configuration)\$(TargetFrameworkVersion)\$(AssemblyName).XML</DocumentationFile>
 		<ImplicitUsings>disable</ImplicitUsings>
-	</PropertyGroup>
-	<PropertyGroup>
-		<PlatformTarget>$(Platform)</PlatformTarget>
 	</PropertyGroup>
 	<PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
 		<ErrorReport>prompt</ErrorReport>
@@ -126,11 +122,8 @@
 		<Reference Include="System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
 		<Reference Include="System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
 	</ItemGroup>
-	<ItemGroup Condition=" '$(TargetFrameworkIdentifier)' == '.NETFramework' Or '$(TargetFramework)' == 'netstandard2.1' ">
-		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.10" />
-		<PackageReference Include="System.ValueTuple" Version="4.6.2" />
-	</ItemGroup>
 	<ItemGroup>
+		<PackageReference Include="Icod" Version="2.0.3" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="System.IO" Version="4.3.0" />
 		<PackageReference Include="System.IO.Compression" Version="4.3.0" />
@@ -145,6 +138,10 @@
 		<PackageReference Include="System.Security.Cryptography.X509Certificates" Version="4.3.2" />
 		<PackageReference Include="System.Security.Principal.Windows" Version="5.0.0" />
 		<PackageReference Include="System.Threading.Thread" Version="4.3.0" />
+	</ItemGroup>
+	<ItemGroup Condition=" '$(TargetFrameworkIdentifier)' == '.NETFramework' Or '$(TargetFramework)' == 'netstandard2.1' ">
+		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.10" />
+		<PackageReference Include="System.ValueTuple" Version="4.6.2" />
 	</ItemGroup>
 	<ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
 		<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
@@ -246,10 +243,6 @@
 		<None Include="doc\$(AssemblyName).xml" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<PackageReference Include="Icod" Version="2.0.3" />
-	</ItemGroup>
-
 
 	<ItemGroup>
 		<None Include="icon.png" Pack="true" PackagePath="" />
@@ -263,8 +256,4 @@
 		<Move ContinueOnError="false" SourceFiles="$(OutDir)\LICENSE" DestinationFiles="$(OutDir)\$(AssemblyName).License.txt" />
 		<Move ContinueOnError="false" SourceFiles="$(OutDir)\README.md" DestinationFiles="$(OutDir)\$(AssemblyName).ReadMe.md" />
 	</Target>
-
-
-
-
 </Project>

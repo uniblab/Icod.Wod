@@ -1,5 +1,6 @@
 // Copyright (C) 2026  Timothy J. Bruce
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Icod.Wod.Data {
 
@@ -48,6 +49,38 @@ namespace Icod.Wod.Data {
 				}
 			}
 		}
+		protected sealed override async Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows ) {
+#if DEBUG
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+#endif
+			var cols = ( columns ?? System.Array.Empty<System.Data.DataColumn>() ).ToArray();
+			var colLen = cols.Length;
+			var records = ( rows ?? System.Array.Empty<System.Data.DataRow>() ).ToArray();
+			if ( this.WriteIfEmpty ) {
+				if ( 0 == colLen ) {
+					throw new System.ArgumentNullException( nameof( columns ) );
+				}
+			} else if (
+				( 0 == colLen )
+				|| ( 0 == records.Length )
+			) {
+				return;
+			}
+			using ( var buffer = new System.IO.MemoryStream() ) {
+				using ( var writer = new System.IO.StreamWriter( buffer, this.GetEncoding(), this.BufferLength ) ) {
+					System.Object r;
+					foreach ( var record in records ) {
+						r = record[ 0 ];
+						if ( ( null != r ) && !System.DBNull.Value.Equals( r ) ) {
+							await writer.WriteAsync( r.ToString() ).ConfigureAwait( false );
+						}
+					}
+					await writer.WriteAsync( this.RecordSeparator ).ConfigureAwait( false );
+					await writer.FlushAsync().ConfigureAwait( false );
+					await this.WriteFileAsync( buffer ).ConfigureAwait( false );
+				}
+			}
+		}
 
 		protected sealed override System.Data.DataTable ReadFile( System.String filePathName, System.IO.StreamReader file ) {
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
@@ -81,6 +114,16 @@ namespace Icod.Wod.Data {
 				throw;
 			}
 			return table;
+		}
+		protected sealed override Task<System.Data.DataTable> ReadFileAsync( System.String filePathName, System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( System.String.IsNullOrEmpty( filePathName ) ) {
+				throw new System.ArgumentNullException( nameof( filePathName ) );
+			}
+
+			return System.Threading.Tasks.Task.Run(
+				() => this.ReadFile( filePathName, file )
+			);
 		}
 		#endregion methods
 

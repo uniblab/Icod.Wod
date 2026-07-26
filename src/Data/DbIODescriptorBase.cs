@@ -119,8 +119,10 @@ namespace Icod.Wod.Data {
 		}
 
 		protected virtual System.Collections.Generic.IEnumerable<System.Data.Common.DataColumnMapping> CreateDataColumnMapping( System.Data.DataTable source, System.Data.DataTable dest ) {
+#if DEBUG
 			dest = dest ?? throw new System.ArgumentNullException( nameof( dest ) );
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
+#endif
 
 			var destNames = dest.Columns.OfType<System.Data.DataColumn>().Select(
 				x => x.ColumnName
@@ -172,14 +174,17 @@ namespace Icod.Wod.Data {
 		}
 
 		protected virtual System.Data.Common.DbDataAdapter CreateDataAdapter( System.Data.Common.DbConnection connection, Icod.Wod.WorkOrder workOrder ) {
+#if DEBUG
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 			connection = connection ?? throw new System.ArgumentNullException( nameof( connection ) );
-
+#endif
 			return this.CreateDataAdapter( connection, workOrder, this.GenerateSchemaQuery() );
 		}
 		protected virtual System.Data.Common.DbDataAdapter CreateDataAdapter( System.Data.Common.DbConnection connection, Icod.Wod.WorkOrder workOrder, System.String schemaQuery ) {
+#if DEBUG
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 			connection = connection ?? throw new System.ArgumentNullException( nameof( connection ) );
+#endif
 
 			schemaQuery = this.GenerateSchemaQuery();
 			var cn = this.ConnectionStringName;
@@ -197,9 +202,11 @@ namespace Icod.Wod.Data {
 			return output;
 		}
 		protected virtual System.Data.Common.DbDataAdapter CreateDataAdapter( System.Data.Common.DbConnection connection, Icod.Wod.WorkOrder workOrder, System.Data.Common.DbCommand command ) {
+#if DEBUG
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 			connection = connection ?? throw new System.ArgumentNullException( nameof( connection ) );
 			command = command ?? throw new System.ArgumentNullException( nameof( command ) );
+#endif
 
 			var cn = this.ConnectionStringName;
 			var here = ( workOrder.ConnectionStrings ?? System.Array.Empty<Icod.Wod.ConnectionStringEntry>() ).FirstOrDefault(
@@ -233,7 +240,18 @@ namespace Icod.Wod.Data {
 			}
 		}
 
-		public virtual System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<System.Data.DataTable>> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+		public virtual async System.Collections.Generic.IAsyncEnumerable<System.Data.DataTable> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			// DbDataAdapter does not expose asynchronous Fill operations. Run the
+			// existing provider-neutral workflow on a worker thread and return a
+			// fully materialized table collection.
+			foreach ( var table in this.ReadTables( workOrder ) ) {
+				yield return table;
+			}
+		}
+#else
+		public virtual Task<System.Collections.Generic.IEnumerable<System.Data.DataTable>> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 
 			// DbDataAdapter does not expose asynchronous Fill operations. Run the
@@ -241,7 +259,7 @@ namespace Icod.Wod.Data {
 			// fully materialized table collection.
 			return System.Threading.Tasks.Task.Run( () => this.ReadTables( workOrder ) );
 		}
-
+#endif
 		public virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
@@ -249,17 +267,37 @@ namespace Icod.Wod.Data {
 			this.WriteRecords( workOrder, source.ReadTables( workOrder ) );
 		}
 
-		public virtual async System.Threading.Tasks.Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
+		public virtual async Task WriteRecordsAsync( Icod.Wod.WorkOrder workOrder, ITableSource source ) {
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+			var tables = new System.Collections.Generic.List<System.Data.DataTable>();
 
-			var tables = await source.ReadTablesAsync( workOrder ).ConfigureAwait( false );
+			try {
+				await foreach (
+					var table in source.ReadTablesAsync( workOrder ).ConfigureAwait( false )
+				) {
+					tables.Add( table );
+				}
+			} catch {
+				foreach ( var table in tables ) {
+					table.Dispose();
+				}
+				throw;
+			}
+
 			this.WriteRecords( workOrder, tables );
-		}
+#else
+			var tables = await source.ReadTablesAsync( workOrder ).ConfigureAwait( false );
 
+			this.WriteRecords( workOrder, tables );
+#endif
+		}
 		protected virtual void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataTable> source ) {
+#if DEBUG
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+#endif
 
 			using ( var cnxn = this.CreateConnection( workOrder ) ) {
 				using ( var adapter = this.CreateDataAdapter( cnxn, workOrder ) ) {
@@ -301,15 +339,17 @@ namespace Icod.Wod.Data {
 		#endregion Table Operations
 
 		protected virtual void FillSchema( System.Data.Common.DbDataAdapter adapter, System.Data.DataSet set ) {
+#if DEBUG
 			set = set ?? throw new System.ArgumentNullException( nameof( set ) );
 			adapter = adapter ?? throw new System.ArgumentNullException( nameof( adapter ) );
-
+#endif
 			_ = adapter.FillSchema( set, System.Data.SchemaType.Source, this.NamespaceTableName );
 		}
 		protected virtual void FillSchema( System.Data.Common.DbDataAdapter adapter, System.Data.DataTable table ) {
+#if DEBUG
 			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
 			adapter = adapter ?? throw new System.ArgumentNullException( nameof( adapter ) );
-
+#endif
 			_ = adapter.FillSchema( table, System.Data.SchemaType.Source );
 		}
 
@@ -328,14 +368,18 @@ namespace Icod.Wod.Data {
 			}
 		}
 		private void ExecuteCommand( System.Data.Common.DbCommand command, System.Data.DataTable source ) {
+#if DEBUG
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			command = command ?? throw new System.ArgumentNullException( nameof( command ) );
+#endif
 			ExecuteCommand( command, source, this.BuildSourceToParameter( source ) );
 		}
 
 		protected System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.Data.DataColumn, DbParameter>> BuildSourceToParameter( System.Data.DataTable source ) {
+#if DEBUG
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			var parameters = this.Parameters ?? System.Array.Empty<DbParameter>();
+#endif
 			if ( 0 == parameters.Length ) {
 				return null;
 			}
@@ -401,10 +445,11 @@ namespace Icod.Wod.Data {
 
 		#region static methods
 		protected static void ExecuteCommand( System.Data.Common.DbCommand command, System.Data.DataTable source, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.Data.DataColumn, DbParameter>> columnParameterMap ) {
+#if DEBUG
 			columnParameterMap = columnParameterMap ?? throw new System.ArgumentNullException( nameof( columnParameterMap ) );
 			source = source ?? throw new System.ArgumentNullException( nameof( source ) );
 			command = command ?? throw new System.ArgumentNullException( nameof( command ) );
-
+#endif
 			foreach ( var row in source.Rows.OfType<System.Data.DataRow>() ) {
 				foreach ( var kvp in columnParameterMap ) {
 					command.Parameters[ kvp.Value.ParameterName ].Value = row[ kvp.Key.ColumnName ] ?? System.DBNull.Value;

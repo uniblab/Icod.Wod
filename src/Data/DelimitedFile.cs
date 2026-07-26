@@ -1,5 +1,9 @@
 // Copyright (C) 2026  Timothy J. Bruce
+using System.Collections.Generic;
+using System.Data;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Web;
 
 namespace Icod.Wod.Data {
 
@@ -34,10 +38,10 @@ namespace Icod.Wod.Data {
 
 		#region .ctor
 		static DelimitedFile() {
-			theValueToString = a => ( a is null ) 
-				? null 
-				: ( System.DBNull.Value.Equals( a ) ) 
-					? null 
+			theValueToString = a => ( a is null )
+				? null
+				: ( System.DBNull.Value.Equals( a ) )
+					? null
 					: a.ToString()
 			;
 			theTrimReader = a => ( theValueToString( a ) ?? System.String.Empty ).Trim();
@@ -209,29 +213,36 @@ namespace Icod.Wod.Data {
 
 
 		#region methods
-		protected sealed override System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			if ( !this.HasHeader ) {
-				if ( 0 == ( this.Columns ?? System.Array.Empty<ColumnBase>() ).Length ) {
-					throw new System.InvalidOperationException();
-				}
-				return this.Columns.Select(
-					x => new System.Data.DataColumn( x.Name, typeof( System.String ) )
-				);
-			} else {
-				return this.ReadHeaderLine( file ).Select(
-					x => new System.Data.DataColumn( x, typeof( System.String ) )
-				);
+		#region helper
+		protected sealed override System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
+#if DEBUG
+			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
+			columns = columns ?? throw new System.ArgumentNullException( nameof( columns ) );
+			formatMap = formatMap ?? throw new System.ArgumentNullException( nameof( formatMap ) );
+#endif
+			var cols = columns.ToArray();
+			if ( 0 == cols.Length ) {
+				throw new System.ArgumentNullException( nameof( columns ) );
+			} else if ( ( formatMap is null ) || !formatMap.Any() ) {
+				throw new System.ArgumentNullException( nameof( formatMap ) );
 			}
-		}
-		protected sealed override System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
 
-			var row = this.ReadRecord( file );
-			var rowList = row.ToArray();
-			return table.Rows.Add( rowList );
+			var qcs = this.QuoteCharString;
+			var valueList = columns.Select(
+				x => this.GetColumn( formatMap[ x ], x, row ).Replace( qcs, qcs + qcs )
+			);
+			var fss = this.FieldSeparatorString;
+			return System.String.Join( fss, valueList.Select(
+				x => x.Delimit( qcs, qcs, fss, this.RecordSeparator )
+			).Select(
+				x => this.ForceQuote
+					? qcs + x + qcs
+					: x
+			) );
 		}
+		#endregion helper
+
+		#region read
 		private System.Collections.Generic.IEnumerable<System.String> ReadHeaderLine( System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
@@ -244,10 +255,10 @@ namespace Icod.Wod.Data {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
-			if ( file.EndOfStream ) {
-				yield break;
-			} else if ( System.String.IsNullOrEmpty( this.RecordSeparator ) ) {
+			if ( System.String.IsNullOrEmpty( this.RecordSeparator ) ) {
 				throw new System.InvalidOperationException();
+			} else if ( file.EndOfStream ) {
+				yield break;
 			}
 
 			var line = file.ReadLine( this.RecordSeparator, this.QuoteChar );
@@ -278,6 +289,135 @@ namespace Icod.Wod.Data {
 				} while ( reading );
 			}
 		}
+		protected sealed override async Task<System.Data.DataRow> ReadRecordAsync(
+			System.Data.DataTable table,
+			System.IO.StreamReader file
+		) {
+#if DEBUG
+			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+			var values = new System.Collections.Generic.List<System.String>();
+
+			await foreach (
+				var value in this.ReadRecordAsync(
+					file
+				).ConfigureAwait( false )
+			) {
+				values.Add(
+					value
+				);
+			}
+
+			return table.Rows.Add(
+				values.ToArray()
+			);
+#else
+			var values = await this.ReadRecordAsync(
+				file
+			).ConfigureAwait( false );
+
+			return table.Rows.Add(
+				values.ToArray()
+			);
+#endif
+		}
+		protected sealed override System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file ) {
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			if ( this.HasHeader ) {
+				return this.ReadHeaderLine( file ).Select(
+					x => new System.Data.DataColumn( x, typeof( System.String ) )
+				);
+			} else {
+				if ( 0 == ( this.Columns ?? System.Array.Empty<ColumnBase>() ).Length ) {
+					throw new System.InvalidOperationException();
+				}
+				return this.Columns.Select(
+					x => new System.Data.DataColumn( x.Name, typeof( System.String ) )
+				);
+			}
+		}
+		protected sealed override async Task<System.Collections.Generic.IEnumerable<System.Data.DataColumn>> BuildColumnsAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			if ( this.HasHeader ) {
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+				var header = new System.Collections.Generic.List<System.String>();
+				await foreach (
+					var value in this.ReadHeaderLineAsync(
+						file
+					).ConfigureAwait( false )
+				) {
+					header.Add(
+						value
+					);
+				}
+#else
+				var header = await this.ReadHeaderLineAsync(
+					file
+				).ConfigureAwait( false );
+#endif
+				return header.Select(
+					x => new System.Data.DataColumn( x, typeof( System.String ) )
+				);
+			} else {
+				var cols = this.Columns ?? throw new System.InvalidOperationException();
+				if ( 0 == cols.Length ) {
+					throw new System.InvalidOperationException();
+				}
+				return cols.Select(
+					x => new System.Data.DataColumn( x.Name, typeof( System.String ) )
+				);
+			}
+		}
+		protected sealed override System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+			table = table ?? throw new System.ArgumentNullException( nameof( table ) );
+#endif
+
+			var row = this.ReadRecord( file );
+			var rowList = row.ToArray();
+			return table.Rows.Add( rowList );
+		}
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+		private async System.Collections.Generic.IAsyncEnumerable<System.String> ReadHeaderLineAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			await foreach ( var value in this.ReadHeaderLineAsync( file ).ConfigureAwait( false ) ) {
+				yield return value;
+			}
+		}
+		protected sealed override async System.Collections.Generic.IAsyncEnumerable<System.String> ReadRecordAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			await foreach ( var value in this.ReadRecordAsync( file ).ConfigureAwait( false ) ) {
+				yield return value;
+			}
+		}
+#else
+		private async Task<System.Collections.Generic.IEnumerable<System.String>> ReadHeaderLineAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			return await this.ReadRecordAsync(
+				file
+			).ConfigureAwait( false );
+		}
+		protected sealed override Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			return Task.FromResult(
+				file.ReadRecord( this.RecordSeparator, this.QuoteChar, this.FieldSeparator )
+			);
+		}
+#endif
 		private System.String ReadColumn( System.IO.StringReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
 #if DEBUG
 			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
@@ -296,7 +436,9 @@ namespace Icod.Wod.Data {
 			} while ( reading );
 			return this.ColumnReader( sb );
 		}
+		#endregion read
 
+		#region write
 		protected sealed override void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns, System.Collections.Generic.IEnumerable<ColumnBase> fileColumns ) {
 			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
 			dbColumns = dbColumns ?? throw new System.ArgumentNullException( nameof( dbColumns ) );
@@ -314,32 +456,27 @@ namespace Icod.Wod.Data {
 			writer.Write( System.String.Join( fss, columnNameList ) );
 			this.EolWriter( writer );
 		}
-		protected sealed override System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
-			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
-			if ( ( columns is null ) || !columns.Any() ) {
-				throw new System.ArgumentNullException( nameof( columns ) );
-			} else if ( ( formatMap is null ) || !formatMap.Any() ) {
-				throw new System.ArgumentNullException( nameof( formatMap ) );
+		protected sealed override async Task WriteHeaderAsync( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns, System.Collections.Generic.IEnumerable<ColumnBase> fileColumns ) {
+#if DEBUG
+			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
+			dbColumns = dbColumns ?? throw new System.ArgumentNullException( nameof( dbColumns ) );
+#endif
+			var dbCols = dbColumns.ToArray();
+			if ( 0 == dbCols.Length ) {
+				throw new System.ArgumentNullException( nameof( dbColumns ) );
 			}
 
-			var qcs = this.QuoteCharString;
+			var qs = this.QuoteCharString;
 			var fss = this.FieldSeparatorString;
-			var valueList = columns.Select(
-				x => this.GetColumn( formatMap[ x ], x, row ).Replace( qcs, qcs + qcs )
+			var columnNameList = dbCols.Select(
+				x => this.ForceQuote
+					? qs + x.ColumnName + qs
+					: x.ColumnName.Delimit( qs, qs, fss, this.RecordSeparator )
 			);
-			var rs = this.RecordSeparator;
-			var list = this.ForceQuote
-				? valueList.Select(
-					x => qcs + x + qcs
-				)
-				: valueList.Select(
-					x => ( x.Contains( qcs ) || x.Contains( fss ) || ( !System.String.IsNullOrEmpty( rs ) && x.Contains( rs ) ) )
-						? qcs + x + qcs
-						: x
-				)
-			;
-			return System.String.Join( fss, list );
+			await writer.WriteAsync( System.String.Join( fss, columnNameList ) ).ConfigureAwait( false );
+			await this.EolWriterAsync( writer ).ConfigureAwait( false );
 		}
+		#endregion write
 		#endregion methods
 
 

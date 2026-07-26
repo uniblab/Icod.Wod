@@ -61,7 +61,6 @@ namespace Icod.Wod.File {
 
 
 		#region methods
-
 		#region File Operations
 
 		public abstract void TouchFile();
@@ -159,16 +158,10 @@ namespace Icod.Wod.File {
 
 		public abstract void MkDir();
 		public abstract void RmDir( System.Boolean recurse );
-		public abstract void RmDir(
-			System.String filePathName,
-			System.Boolean recurse
-		);
+		public abstract void RmDir( System.String filePathName, System.Boolean recurse );
 		public abstract Task MkDirAsync();
 		public abstract Task RmDirAsync( System.Boolean recurse );
-		public abstract Task RmDirAsync(
-			System.String filePathName,
-			System.Boolean recurse
-		);
+		public abstract Task RmDirAsync( System.String filePathName, System.Boolean recurse );
 		#endregion Directory Operations
 
 
@@ -196,17 +189,13 @@ namespace Icod.Wod.File {
 		#endregion List Operations
 
 
-		public System.String PathCombine(
-			System.String path,
-			System.String name
-		) {
+		public System.String PathCombine( System.String path, System.String name ) {
 			return FileHelper.PathCombine(
 				path,
 				this.PathSeparator,
 				name
 			);
 		}
-
 		#endregion methods
 
 	}

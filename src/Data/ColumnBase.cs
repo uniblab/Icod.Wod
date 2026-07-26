@@ -9,12 +9,14 @@ namespace Icod.Wod.Data {
 
 		#region fields
 		private System.Int32 myLength;
+		private ColumnAlignment myAlignment;
 		#endregion fields
 
 
 		#region .ctor
 		protected ColumnBase() : base() {
 			myLength = -1;
+			myAlignment = ColumnAlignment.Left;
 		}
 		#endregion .ctor
 
@@ -41,6 +43,20 @@ namespace Icod.Wod.Data {
 			}
 			set {
 				myLength = value;
+			}
+		}
+
+		[System.Xml.Serialization.XmlAttribute(
+			"alignment",
+			Namespace = "http://Icod.Wod"
+		)]
+		[System.ComponentModel.DefaultValue( ColumnAlignment.Left )]
+		public ColumnAlignment Alignment {
+			get {
+				return myAlignment;
+			}
+			set {
+				myAlignment = value;
 			}
 		}
 

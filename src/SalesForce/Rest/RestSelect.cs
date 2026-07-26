@@ -98,7 +98,18 @@ namespace Icod.Wod.SalesForce.Rest {
 
 		#endregion synchronous methods
 
-		// Updated signature to match the necessary async pattern for modern network I/O
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+		public async System.Collections.Generic.IAsyncEnumerable<System.Data.DataTable> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
+			this.WorkOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			var credential = Credential.GetCredential( this.InstanceName, workOrder );
+			var loginToken = Login.GetLoginResponse( credential, System.Text.Encoding.UTF8 );
+
+			var tables = new System.Collections.Generic.List<System.Data.DataTable>();
+			await foreach ( var table in this.ReadTablesAsync( loginToken ) ) {
+				yield return table;
+			}
+		}
+#else
 		public async Task<System.Collections.Generic.IEnumerable<System.Data.DataTable>> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
 			this.WorkOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 			var credential = Credential.GetCredential( this.InstanceName, workOrder );
@@ -110,6 +121,7 @@ namespace Icod.Wod.SalesForce.Rest {
 			}
 			return tables;
 		}
+#endif
 
 		// Changed from IEnumerable to IAsyncEnumerable to cleanly utilize HttpClient stream reads without thread-blocking
 		public async System.Collections.Generic.IAsyncEnumerable<System.Data.DataTable> ReadTablesAsync( LoginResponse loginToken ) {
@@ -191,7 +203,7 @@ namespace Icod.Wod.SalesForce.Rest {
 		private System.String GetServicePath() {
 			return System.String.Format( "/services/data/v{0:F1}/query/", this.ApiVersion );
 		}
-		#endregion methods
+#endregion methods
 
 		#region static methods
 		private static HttpClient BuildClient( HttpClientHandler handler, LoginResponse token, System.String userAgent ) {
