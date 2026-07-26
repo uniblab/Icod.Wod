@@ -255,39 +255,7 @@ namespace Icod.Wod.Data {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
-			if ( System.String.IsNullOrEmpty( this.RecordSeparator ) ) {
-				throw new System.InvalidOperationException();
-			} else if ( file.EndOfStream ) {
-				yield break;
-			}
-
-			var line = file.ReadLine( this.RecordSeparator, this.QuoteChar );
-			if ( line is null ) {
-				yield break;
-			}
-			using ( var reader = new System.IO.StringReader( line ) ) {
-				System.Int32 i;
-				System.Char c;
-				System.String column;
-				var reading = true;
-				var qc = this.QuoteChar;
-				do {
-					i = reader.Peek();
-					if ( -1 == i ) {
-						reading = false;
-						break;
-					}
-					c = System.Convert.ToChar( i );
-					if ( qc.Equals( c ) ) {
-						reader.Read();
-						column = this.ReadColumn( reader, this.QuoteChar, true );
-						yield return column;
-					} else {
-						column = this.ReadColumn( reader, this.FieldSeparator, false );
-						yield return column;
-					}
-				} while ( reading );
-			}
+			return file.ReadRecord( this.RecordSeparator, this.QuoteChar, this.FieldSeparator );
 		}
 		protected sealed override async Task<System.Data.DataRow> ReadRecordAsync(
 			System.Data.DataTable table,
@@ -301,14 +269,8 @@ namespace Icod.Wod.Data {
 #if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
 			var values = new System.Collections.Generic.List<System.String>();
 
-			await foreach (
-				var value in this.ReadRecordAsync(
-					file
-				).ConfigureAwait( false )
-			) {
-				values.Add(
-					value
-				);
+			await foreach ( var value in this.ReadRecordAsync( file ).ConfigureAwait( false ) ) {
+				values.Add( value );
 			}
 
 			return table.Rows.Add(
@@ -346,19 +308,11 @@ namespace Icod.Wod.Data {
 			if ( this.HasHeader ) {
 #if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
 				var header = new System.Collections.Generic.List<System.String>();
-				await foreach (
-					var value in this.ReadHeaderLineAsync(
-						file
-					).ConfigureAwait( false )
-				) {
-					header.Add(
-						value
-					);
+				await foreach ( var value in this.ReadHeaderLineAsync( file ).ConfigureAwait( false ) ) {
+					header.Add( value );
 				}
 #else
-				var header = await this.ReadHeaderLineAsync(
-					file
-				).ConfigureAwait( false );
+				var header = await this.ReadHeaderLineAsync( file ).ConfigureAwait( false );
 #endif
 				return header.Select(
 					x => new System.Data.DataColumn( x, typeof( System.String ) )
@@ -401,41 +355,19 @@ namespace Icod.Wod.Data {
 			}
 		}
 #else
-		private async Task<System.Collections.Generic.IEnumerable<System.String>> ReadHeaderLineAsync( System.IO.StreamReader file ) {
+		private Task<System.Collections.Generic.IEnumerable<System.String>> ReadHeaderLineAsync( System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
-			return await this.ReadRecordAsync(
-				file
-			).ConfigureAwait( false );
+			return file.ReadRecordAsync( this.RecordSeparator, this.QuoteChar, this.FieldSeparator );
 		}
 		protected sealed override Task<System.Collections.Generic.IEnumerable<System.String>> ReadRecordAsync( System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
-			return Task.FromResult(
-				file.ReadRecord( this.RecordSeparator, this.QuoteChar, this.FieldSeparator )
-			);
+			return file.ReadRecordAsync( this.RecordSeparator, this.QuoteChar, this.FieldSeparator );
 		}
 #endif
-		private System.String ReadColumn( System.IO.StringReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
-#if DEBUG
-			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
-#endif
-			var sb = new System.Text.StringBuilder( 128 );
-			System.Nullable<System.Char> ch;
-			var reading = true;
-			do {
-				ch = ReadChar( reader, @break, readNextOnBreak );
-				if ( ch.HasValue ) {
-					sb = sb.Append( ch.Value );
-				} else {
-					reading = false;
-					break;
-				}
-			} while ( reading );
-			return this.ColumnReader( sb );
-		}
 		#endregion read
 
 		#region write
@@ -478,35 +410,6 @@ namespace Icod.Wod.Data {
 		}
 		#endregion write
 		#endregion methods
-
-
-		#region static methods
-		private static System.Nullable<System.Char> ReadChar( System.IO.StringReader reader, System.Char @break, System.Boolean readNextOnBreak ) {
-#if DEBUG
-			reader = reader ?? throw new System.ArgumentNullException( nameof( reader ) );
-#endif
-
-			var p = reader.Peek();
-			if ( -1 == p ) {
-				return null;
-			}
-			var c = System.Convert.ToChar( reader.Read() );
-			if ( @break.Equals( c ) ) {
-				if ( readNextOnBreak ) {
-					p = reader.Peek();
-					if ( -1 == p ) {
-						return null;
-					} else if ( @break.Equals( System.Convert.ToChar( p ) ) ) {
-						return System.Convert.ToChar( reader.Read() );
-					} else {
-						reader.Read();
-					}
-				}
-				return null;
-			}
-			return c;
-		}
-		#endregion
 
 	}
 
