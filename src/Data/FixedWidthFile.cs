@@ -91,6 +91,74 @@ namespace Icod.Wod.Data {
 
 
 		#region methods
+		#region helper
+		protected sealed override System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
+#if DEBUG
+			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
+			columns = columns ?? throw new System.ArgumentNullException( nameof( columns ) );
+			formatMap = formatMap ?? throw new System.ArgumentNullException( nameof( formatMap ) );
+#endif
+			var cols = columns.ToArray();
+			if ( 0 == cols.Length ) {
+				throw new System.ArgumentNullException( nameof( columns ) );
+			} else if ( ( formatMap is null ) || !formatMap.Any() ) {
+				throw new System.ArgumentNullException( nameof( formatMap ) );
+			}
+
+			return System.String.Join( System.String.Empty, cols.Select(
+				x => this.GetColumn( formatMap[ x ], x, row )
+			) );
+		}
+		protected sealed override System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			var columns = this.Columns ?? throw new System.InvalidOperationException( "There are no columns defined." );
+			if ( columns.Any(
+					x => x.Length < -1
+			) ) {
+				throw new System.InvalidOperationException(
+					"All column lengths must be greater than or equal to -1."
+				);
+			}
+
+			return columns.Select(
+				x => new System.Data.DataColumn(
+					x.Name,
+					typeof( System.String )
+				) {
+					MaxLength = x.Length
+				}
+			).ToArray();
+		}
+		protected sealed override Task<System.Collections.Generic.IEnumerable<System.Data.DataColumn>> BuildColumnsAsync( System.IO.StreamReader file ) {
+#if DEBUG
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+#endif
+			return Task.FromResult(
+				this.BuildColumns( file )
+			);
+		}
+		private System.String[] ParseRecord( System.String record, System.Collections.Generic.IEnumerable<System.Int32> columnLengths ) {
+			var output = new System.Collections.Generic.List<System.String>();
+			var offset = 0;
+			var columnReader = this.ColumnReader;
+
+			foreach ( var length in columnLengths ) {
+				output.Add(
+					columnReader(
+						record,
+						offset,
+						length
+					)
+				);
+				offset += length;
+			}
+
+			return output.ToArray();
+		}
+		#endregion helper
+
 		#region read
 		protected sealed override System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file ) {
 #if DEBUG
@@ -190,72 +258,9 @@ namespace Icod.Wod.Data {
 		}
 		#endregion read
 
-		#region helper
-		protected sealed override System.Collections.Generic.IEnumerable<System.Data.DataColumn> BuildColumns( System.IO.StreamReader file ) {
-			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
-			var columns = this.Columns ?? System.Array.Empty<ColumnBase>();
-			if ( 0 == columns.Length ) {
-				throw new System.InvalidOperationException();
-			} else if (
-				columns.Any(
-					x => x.Length < -1
-				)
-			) {
-				throw new System.InvalidOperationException(
-					"All column lengths must be positive."
-				);
-			}
-
-			return columns.Select(
-				x => new System.Data.DataColumn(
-					x.Name,
-					typeof( System.String )
-				) {
-					MaxLength = x.Length
-				}
-			).ToArray();
-		}
-		protected sealed override Task<System.Collections.Generic.IEnumerable<System.Data.DataColumn>> BuildColumnsAsync( System.IO.StreamReader file ) {
-			return Task.FromResult(
-				this.BuildColumns( file )
-			);
-		}
-		private RecordLayout GetRecordLayout() {
-			var columns = this.Columns ?? System.Array.Empty<ColumnBase>();
-			var lengths = columns.Select(
-				x => x.Length
-			).ToArray();
-
-			return new RecordLayout(
-				lengths,
-				lengths.Sum() + ( this.RecordSeparator ?? System.String.Empty ).Length
-			);
-		}
-		private System.String[] ParseRecord( System.String record, System.Collections.Generic.IEnumerable<System.Int32> columnLengths ) {
-			var output = new System.Collections.Generic.List<System.String>();
-			var offset = 0;
-			var columnReader = this.ColumnReader;
-
-			foreach ( var length in columnLengths ) {
-				output.Add(
-					columnReader(
-						record,
-						offset,
-						length
-					)
-				);
-				offset += length;
-			}
-
-			return output.ToArray();
-		}
-		#endregion helper
-
 		#region write
 		protected sealed override void WriteHeader(
-			System.IO.StreamWriter writer,
-			System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns,
-			System.Collections.Generic.IEnumerable<ColumnBase> fileColumns
+			System.IO.StreamWriter writer, IEnumerable<System.Data.DataColumn> dbColumns, IEnumerable<ColumnBase> fileColumns
 		) {
 #if DEBUG
 			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
@@ -293,9 +298,7 @@ namespace Icod.Wod.Data {
 			this.EolWriter( writer );
 		}
 		protected sealed override async Task WriteHeaderAsync(
-			System.IO.StreamWriter writer,
-			System.Collections.Generic.IEnumerable<System.Data.DataColumn> dbColumns,
-			System.Collections.Generic.IEnumerable<ColumnBase> fileColumns
+			System.IO.StreamWriter writer, IEnumerable<System.Data.DataColumn> dbColumns, IEnumerable<ColumnBase> fileColumns
 		) {
 #if DEBUG
 			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
@@ -328,14 +331,8 @@ namespace Icod.Wod.Data {
 					).Length
 				)
 			).ToArray();
-			await writer.WriteAsync( System.String.Join( null, line ) );
-			await this.EolWriterAsync( writer );
-		}
-		protected sealed override Task WriteRecordsAsync( WorkOrder workOrder, IEnumerable<DataColumn> columns, IEnumerable<DataRow> rows ) {
-#if DEBUG
-			this.WorkOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
-#endif
-			throw new NotImplementedException();
+			await writer.WriteAsync( System.String.Join( null, line ) ).ConfigureAwait( false );
+			await this.EolWriterAsync( writer ).ConfigureAwait( false );
 		}
 		#endregion write
 		#endregion methods
@@ -349,31 +346,6 @@ namespace Icod.Wod.Data {
 			);
 		}
 		#endregion static methods
-
-
-		#region nested types
-		private readonly struct RecordLayout {
-
-			#region .ctor
-			public RecordLayout( System.Int32[] columnLengths, System.Int32 bufferLength ) {
-				this.ColumnLengths = columnLengths;
-				this.BufferLength = bufferLength;
-			}
-			#endregion .ctor
-
-
-			#region properties
-			public System.Int32[] ColumnLengths {
-				get;
-			}
-
-			public System.Int32 BufferLength {
-				get;
-			}
-			#endregion properties
-
-		}
-		#endregion nested types
 
 	}
 

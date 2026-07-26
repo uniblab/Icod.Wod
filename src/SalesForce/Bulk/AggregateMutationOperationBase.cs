@@ -148,6 +148,29 @@ namespace Icod.Wod.SalesForce.Bulk {
 			System.String lineEnding = LineEndingOption.LF.Value;
 #endif
 
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+			await foreach (
+				var table in this.ReadTablesAsync(
+					workOrder
+				).ConfigureAwait( false )
+			) {
+				foreach ( var file in this.BuildFiles(
+					new System.Data.DataTable[ 1 ] {
+						table
+					},
+					ColumnDelimiterOption.Comma.Value,
+					lineEnding,
+					'"',
+					this.BatchSize
+				) ) {
+					await this.ProcessFileAsync(
+						workOrder,
+						loginResponse,
+						file
+					).ConfigureAwait( false );
+				}
+			}
+#else
 			var tables = await this.ReadTablesAsync(
 				workOrder
 			).ConfigureAwait( false );
@@ -159,99 +182,116 @@ namespace Icod.Wod.SalesForce.Bulk {
 				'"',
 				this.BatchSize
 			) ) {
-				var jobResponse = await this.CreateJobAsync(
-					loginResponse
+				await this.ProcessFileAsync(
+					workOrder,
+					loginResponse,
+					file
 				).ConfigureAwait( false );
-				var id = jobResponse.Id;
+			}
+#endif
+		}
 
-				jobResponse = await this.WaitUntilStateOptionAsync(
+		private async Task ProcessFileAsync(
+			WorkOrder workOrder,
+			LoginResponse loginResponse,
+			System.String file
+		) {
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			loginResponse = loginResponse ?? throw new System.ArgumentNullException( nameof( loginResponse ) );
+			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
+
+			var jobResponse = await this.CreateJobAsync(
+				loginResponse
+			).ConfigureAwait( false );
+			var id = jobResponse.Id;
+
+			jobResponse = await this.WaitUntilStateOptionAsync(
+				jobResponse,
+				loginResponse,
+				id,
+				new StateOption[ 3 ] {
+					StateOption.Aborted,
+					StateOption.Failed,
+					StateOption.Open
+				}
+			).ConfigureAwait( false );
+
+			if ( StateOption.Open.Equals( jobResponse.State ) ) {
+				await this.UploadDataAsync(
+					loginResponse,
 					jobResponse,
-					loginResponse,
-					id,
-					new StateOption[ 3 ] {
-						StateOption.Aborted,
-						StateOption.Failed,
-						StateOption.Open
-					}
+					file
 				).ConfigureAwait( false );
 
-				if ( StateOption.Open.Equals( jobResponse.State ) ) {
-					await this.UploadDataAsync(
-						loginResponse,
-						jobResponse,
-						file
-					).ConfigureAwait( false );
-
-					await this.SendUploadCompleteAsync(
-						loginResponse,
-						id
-					).ConfigureAwait( false );
-				}
-
-				jobResponse = await this.WaitUntilStateOptionAsync(
-					await this.QueryJobAsync(
-						loginResponse,
-						id
-					).ConfigureAwait( false ),
-					loginResponse,
-					id,
-					new StateOption[ 3 ] {
-						StateOption.Aborted,
-						StateOption.Failed,
-						StateOption.JobComplete
-					}
-				).ConfigureAwait( false );
-
-				if ( null != this.Error ) {
-					var error = await this.GetResultsAsync(
-						workOrder,
-						loginResponse,
-						jobResponse,
-						FailedResults
-					).ConfigureAwait( false );
-					if ( !System.String.IsNullOrEmpty( error.Body ) ) {
-						await this.Error.WriteRecordsAsync(
-							workOrder,
-							error
-						).ConfigureAwait( false );
-					}
-				}
-
-				if ( null != this.Success ) {
-					var success = await this.GetResultsAsync(
-						workOrder,
-						loginResponse,
-						jobResponse,
-						SuccessfulResults
-					).ConfigureAwait( false );
-					if ( !System.String.IsNullOrEmpty( success.Body ) ) {
-						await this.Success.WriteRecordsAsync(
-							workOrder,
-							success
-						).ConfigureAwait( false );
-					}
-				}
-
-				if ( null != this.Unprocessed ) {
-					var unprocessed = await this.GetResultsAsync(
-						workOrder,
-						loginResponse,
-						jobResponse,
-						UnprocessedResults
-					).ConfigureAwait( false );
-					if ( !System.String.IsNullOrEmpty( unprocessed.Body ) ) {
-						await this.Unprocessed.WriteRecordsAsync(
-							workOrder,
-							unprocessed
-						).ConfigureAwait( false );
-					}
-				}
-
-				await this.DeleteJobAsync(
+				await this.SendUploadCompleteAsync(
 					loginResponse,
 					id
 				).ConfigureAwait( false );
 			}
+
+			jobResponse = await this.WaitUntilStateOptionAsync(
+				await this.QueryJobAsync(
+					loginResponse,
+					id
+				).ConfigureAwait( false ),
+				loginResponse,
+				id,
+				new StateOption[ 3 ] {
+					StateOption.Aborted,
+					StateOption.Failed,
+					StateOption.JobComplete
+				}
+			).ConfigureAwait( false );
+
+			if ( null != this.Error ) {
+				var error = await this.GetResultsAsync(
+					workOrder,
+					loginResponse,
+					jobResponse,
+					FailedResults
+				).ConfigureAwait( false );
+				if ( !System.String.IsNullOrEmpty( error.Body ) ) {
+					await this.Error.WriteRecordsAsync(
+						workOrder,
+						error
+					).ConfigureAwait( false );
+				}
+			}
+
+			if ( null != this.Success ) {
+				var success = await this.GetResultsAsync(
+					workOrder,
+					loginResponse,
+					jobResponse,
+					SuccessfulResults
+				).ConfigureAwait( false );
+				if ( !System.String.IsNullOrEmpty( success.Body ) ) {
+					await this.Success.WriteRecordsAsync(
+						workOrder,
+						success
+					).ConfigureAwait( false );
+				}
+			}
+
+			if ( null != this.Unprocessed ) {
+				var unprocessed = await this.GetResultsAsync(
+					workOrder,
+					loginResponse,
+					jobResponse,
+					UnprocessedResults
+				).ConfigureAwait( false );
+				if ( !System.String.IsNullOrEmpty( unprocessed.Body ) ) {
+					await this.Unprocessed.WriteRecordsAsync(
+						workOrder,
+						unprocessed
+					).ConfigureAwait( false );
+				}
+			}
+
+			await this.DeleteJobAsync(
+				loginResponse,
+				id
+			).ConfigureAwait( false );
 		}
 
 		#endregion Work Methods

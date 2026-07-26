@@ -73,12 +73,20 @@ namespace Icod.Wod.SalesForce.Bulk {
 			yield return this.ReadFile();
 		}
 
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
+		public async System.Collections.Generic.IAsyncEnumerable<System.Data.DataTable> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+
+			var table = await Task.Run(
+				() => this.ReadFile()
+			).ConfigureAwait( false );
+
+			yield return table;
+		}
+#else
 		public async Task<System.Collections.Generic.IEnumerable<System.Data.DataTable>> ReadTablesAsync( Icod.Wod.WorkOrder workOrder ) {
 			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
 
-			// SelectResult parses an already-materialized response body. StringReader and
-			// DataTable do not expose asynchronous APIs, so perform that synchronous work
-			// on a ThreadPool thread while preserving the asynchronous ITableSource contract.
 			var table = await Task.Run(
 				() => this.ReadFile()
 			).ConfigureAwait( false );
@@ -87,7 +95,7 @@ namespace Icod.Wod.SalesForce.Bulk {
 				table
 			};
 		}
-
+#endif
 		#endregion ITableSource Operations
 
 

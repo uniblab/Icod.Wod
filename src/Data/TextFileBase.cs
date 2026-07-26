@@ -1,4 +1,5 @@
 // Copyright (C) 2026  Timothy J. Bruce
+using System.CodeDom;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -8,6 +9,30 @@ namespace Icod.Wod.Data {
 	[System.Xml.Serialization.XmlInclude( typeof( DelimitedFile ) )]
 	[System.Xml.Serialization.XmlInclude( typeof( FixedWidthFile ) )]
 	public abstract class TextFileBase : DataFileBase, IRecordSeparator {
+
+		#region nested classes
+		protected readonly struct RecordLayout {
+
+			#region .ctor
+			public RecordLayout( System.Int32[] columnLengths, System.Int32 bufferLength ) {
+				this.ColumnLengths = columnLengths;
+				this.BufferLength = bufferLength;
+			}
+			#endregion .ctor
+
+
+			#region properties
+			public System.Int32[] ColumnLengths {
+				get;
+			}
+
+			public System.Int32 BufferLength {
+				get;
+			}
+			#endregion properties
+
+		}
+		#endregion nested classes
 
 		#region fields
 		protected const System.Char Cr = '\r';
@@ -137,46 +162,57 @@ namespace Icod.Wod.Data {
 
 		#region methods
 		#region helper
-		protected virtual System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
-			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
-			if ( ( columns is null ) || !columns.Any() ) {
-				throw new System.ArgumentNullException( nameof( columns ) );
-			} else if ( ( formatMap is null ) || !formatMap.Any() ) {
-				throw new System.ArgumentNullException( nameof( formatMap ) );
-			}
-
-			return System.String.Join( System.String.Empty, columns.Select(
-				x => this.GetColumn( formatMap[ x ], x, row )
-			) );
-		}
+		protected abstract System.String GetRow( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row );
 		protected System.Collections.Generic.IEnumerable<System.String> GetColumns( System.Collections.Generic.IDictionary<System.Data.DataColumn, ColumnBase> formatMap, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Data.DataRow row ) {
+#if DEBUG
 			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
-			if ( ( columns is null ) || !columns.Any() ) {
+			columns = columns ?? throw new System.ArgumentNullException( nameof( columns ) );
+			formatMap = formatMap ?? throw new System.ArgumentNullException( nameof( formatMap ) );
+#endif
+			var cols = columns.ToArray();
+			if ( 0 == cols.Length ) {
 				throw new System.ArgumentNullException( nameof( columns ) );
 			} else if ( ( formatMap is null ) || !formatMap.Any() ) {
 				throw new System.ArgumentNullException( nameof( formatMap ) );
 			}
 
-			return columns.Select(
+			return cols.Select(
 				x => this.GetColumn( formatMap[ x ], x, row )
 			);
 		}
 		protected System.String GetColumn( ColumnBase format, System.Data.DataColumn column, System.Data.DataRow row ) {
+#if DEBUG
 			row = row ?? throw new System.ArgumentNullException( nameof( row ) );
 			column = column ?? throw new System.ArgumentNullException( nameof( column ) );
-
+#endif
 			format ??= new TextFileColumn() { Name = column.ColumnName };
 			var output = format.GetColumnText( this.WorkOrder, row[ column ] ) ?? this.NullReplacementText ?? System.String.Empty;
 			if ( 0 < format.Length ) {
 				var l = format.Length;
 				var w = l - output.Length;
 				if ( 0 < w ) {
-					output = output.PadLeft( w, SpaceChar );
+					output = format.Alignment switch {
+						ColumnAlignment.Left => output.PadLeft( w, SpaceChar ),
+						ColumnAlignment.Right => output.PadRight( w, SpaceChar ),
+						_ => throw new System.InvalidOperationException()
+
+					};
 				} else if ( w < 0 ) {
 					output = output.Substring( 0, l );
 				}
 			}
 			return output;
+		}
+		protected RecordLayout GetRecordLayout() {
+			var columns = this.Columns ?? System.Array.Empty<ColumnBase>();
+			var lengths = columns.Select(
+				x => x.Length
+			).ToArray();
+
+			return new RecordLayout(
+				lengths,
+				lengths.Sum() + ( this.RecordSeparator ?? System.String.Empty ).Length
+			);
 		}
 		#endregion helper
 
@@ -208,6 +244,7 @@ namespace Icod.Wod.Data {
 				} else {
 					e.Data[ "%wod:FileName%" ] = System.IO.Path.GetFileName( filePathName );
 				}
+				table.Dispose();
 				throw;
 			}
 			return table;
@@ -221,9 +258,9 @@ namespace Icod.Wod.Data {
 			var table = new System.Data.DataTable();
 			try {
 				await this.BuildTableAsync( file, table ).ConfigureAwait( false );
-				if ( !file.EndOfStream ) {
+				if ( EOF != file.Peek() ) {
 					await this.ReadPreambleAsync( file ).ConfigureAwait( false );
-					while ( !file.EndOfStream ) {
+					while ( EOF != file.Peek() ) {
 						_ = await this.ReadRecordAsync( table, file ).ConfigureAwait( false );
 					}
 				}
@@ -239,6 +276,7 @@ namespace Icod.Wod.Data {
 				} else {
 					e.Data[ "%wod:FileName%" ] = System.IO.Path.GetFileName( filePathName );
 				}
+				table.Dispose();
 				throw;
 			}
 			return table;
@@ -269,28 +307,22 @@ namespace Icod.Wod.Data {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
-			var bs = file.BaseStream;
-			if ( ( bs is null ) || !bs.CanRead ) {
-				throw new System.InvalidOperationException();
-			}
 			var skip = this.Skip;
-			var s = 0;
-			while ( !file.EndOfStream && ( s < skip ) ) {
+			var s = -1;
+			while ( !file.EndOfStream && ( ++s < skip ) ) {
 				_ = this.ReadRecord( file ).ToArray();
-				s++;
 			}
 		}
 		private async Task ReadPreambleAsync( System.IO.StreamReader file ) {
 #if DEBUG
 			file = file ?? throw new System.ArgumentNullException( nameof( file ) );
 #endif
-			var bs = file.BaseStream;
-			if ( ( bs is null ) || !bs.CanRead ) {
-				throw new System.InvalidOperationException();
-			}
 			var skip = this.Skip;
-			var s = 0;
-			while ( !file.EndOfStream && ( s < skip ) ) {
+			if ( skip <= 0 ) {
+				return;
+			}
+			var s = -1;
+			while ( ++s < skip ) {
 #if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER || NET5_0_OR_GREATER
 				await foreach (
 					var value in this.ReadRecordAsync( file ).ConfigureAwait( false )
@@ -300,7 +332,6 @@ namespace Icod.Wod.Data {
 #else
 				_ = await this.ReadRecordAsync( file ).ConfigureAwait( false );
 #endif
-				s++;
 			}
 		}
 		protected abstract System.Data.DataRow ReadRecord( System.Data.DataTable table, System.IO.StreamReader file );
@@ -316,7 +347,7 @@ namespace Icod.Wod.Data {
 		#region write
 		protected virtual void WriteHeader( System.IO.StreamWriter writer, System.Collections.Generic.IEnumerable<System.Data.DataColumn> sourceColumns ) {
 #if DEBUG
-			writer ??= throw new System.ArgumentNullException( nameof( writer ) );
+			writer = writer ?? throw new System.ArgumentNullException( nameof( writer ) );
 #endif
 			if ( this.HasHeader ) {
 				this.WriteHeader( writer, sourceColumns, this.Columns );
@@ -336,28 +367,65 @@ namespace Icod.Wod.Data {
 
 		protected sealed override void WriteRecords( Icod.Wod.WorkOrder workOrder, System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, System.Collections.Generic.IEnumerable<System.Data.DataRow> rows ) {
 #if DEBUG
-			workOrder ??= throw new System.ArgumentNullException( nameof( workOrder ) );
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			columns = columns ?? throw new System.ArgumentNullException( nameof( columns ) );
 #endif
-			var cols = ( columns ?? System.Array.Empty<System.Data.DataColumn>() );
+			var cols = columns.ToArray();
 			if ( this.WriteIfEmpty ) {
-				if ( !cols.Any() ) {
+				if ( 0 == cols.Length ) {
 					throw new System.ArgumentNullException( nameof( columns ) );
 				}
 			} else if (
 				( !( rows ?? System.Array.Empty<System.Data.DataRow>() ).Any() )
-				|| ( !cols.Any() )
+				|| ( 0 == cols.Length )
 			) {
 				return;
 			}
 			using ( var buffer = new System.IO.MemoryStream() ) {
 				using ( var writer = new System.IO.StreamWriter( buffer, this.GetEncoding(), this.BufferLength ) ) {
-					this.WriteHeader( writer, columns );
+					if ( this.HasHeader ) {
+						this.WriteHeader( writer, columns );
+					}
 					var formatMap = this.BuildFormatMap( columns );
 					foreach ( var row in rows ) {
 						this.WriteRow( writer, formatMap, columns, row );
 					}
 					writer.Flush();
 					this.WriteFile( buffer );
+				}
+			}
+		}
+		protected sealed override async Task WriteRecordsAsync( 
+			Icod.Wod.WorkOrder workOrder, 
+			System.Collections.Generic.IEnumerable<System.Data.DataColumn> columns, 
+			System.Collections.Generic.IEnumerable<System.Data.DataRow> rows 
+		) {
+#if DEBUG
+			workOrder = workOrder ?? throw new System.ArgumentNullException( nameof( workOrder ) );
+			columns = columns ?? throw new System.ArgumentNullException( nameof( columns ) );
+#endif
+			var cols = columns.ToArray();
+			if ( this.WriteIfEmpty ) {
+				if ( 0 == cols.Length ) {
+					throw new System.ArgumentNullException( nameof( columns ) );
+				}
+			} else if (
+				( !( rows ?? System.Array.Empty<System.Data.DataRow>() ).Any() )
+				|| ( 0 == cols.Length )
+			) {
+				return;
+			}
+			using ( var buffer = new System.IO.MemoryStream() ) {
+				using ( var writer = new System.IO.StreamWriter( buffer, this.GetEncoding(), this.BufferLength ) ) {
+					if ( this.HasHeader ) {
+						await this.WriteHeaderAsync( writer, columns ).ConfigureAwait( false );
+					}
+					var formatMap = this.BuildFormatMap( columns );
+					foreach ( var row in rows ) {
+						await this.WriteRowAsync( writer, formatMap, columns, row ).ConfigureAwait( false );
+					}
+					await writer.FlushAsync().ConfigureAwait( false );
+					await this.WriteFileAsync( buffer ).ConfigureAwait( false );
 				}
 			}
 		}
